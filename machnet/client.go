@@ -115,6 +115,20 @@ func countSQLPlaceholders(sql string) int {
 			inSingle = true
 		case '"':
 			inDouble = true
+		case '-':
+			if i+1 < len(sql) && sql[i+1] == '-' {
+				for i < len(sql) && sql[i] != '\n' {
+					i++
+				}
+			}
+		case '/':
+			if i+1 < len(sql) && sql[i+1] == '*' {
+				end := strings.Index(sql[i+2:], "*/")
+				if end < 0 {
+					return cnt
+				}
+				i += end + 3
+			}
 		case '?':
 			cnt++
 		}

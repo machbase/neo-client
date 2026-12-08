@@ -429,3 +429,25 @@ func TestConnHandleIsOpenTracksNativeConn(t *testing.T) {
 		t.Fatal("broken connection still reports open")
 	}
 }
+
+func TestCountSQLPlaceholdersSkipsCommentsAndQuotes(t *testing.T) {
+	tests := []struct {
+		sql  string
+		want int
+	}{
+		{sql: "SELECT * FROM T WHERE A = ? AND B = ?", want: 2},
+		{sql: "SELECT * FROM T WHERE NAME = '?'", want: 0},
+		{sql: `SELECT ID AS "a?" FROM T`, want: 0},
+		{sql: "SELECT ID FROM T -- ?", want: 0},
+		{sql: "SELECT ID FROM T -- ?\nWHERE ID = ?", want: 1},
+		{sql: "SELECT ID FROM T /* ? */ WHERE ID = ?", want: 1},
+		{sql: "SELECT ID FROM T /* ? unterminated", want: 0},
+		{sql: "SELECT 4-? FROM T", want: 1},
+		{sql: "SELECT 4/? FROM T", want: 1},
+	}
+	for _, tc := range tests {
+		if got := countSQLPlaceholders(tc.sql); got != tc.want {
+			t.Errorf("countSQLPlaceholders(%q) = %d, want %d", tc.sql, got, tc.want)
+		}
+	}
+}
