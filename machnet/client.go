@@ -59,15 +59,18 @@ const stmtIDLimit = 1024
 const defaultFetchRows int64 = 1000
 
 type StmtExecResult struct {
-	stmtType   StmtType
-	message    string
-	rowCount   int64
-	rowID      uint64
-	hasRowID   bool
-	columns    []ColumnMeta
-	paramDesc  []ParamDesc
-	rows       [][]any
-	lastResult bool
+	stmtType  StmtType
+	message   string
+	rowCount  int64
+	rowID     uint64
+	hasRowID  bool
+	columns   []ColumnMeta
+	paramDesc []ParamDesc
+	// paramDescInferred is set when paramDesc was synthesized from the SQL
+	// text because the server response carried no parameter metadata.
+	paramDescInferred bool
+	rows              [][]any
+	lastResult        bool
 }
 
 func readUIntLE(data []byte) (uint64, bool) {
@@ -684,6 +687,7 @@ func parseStmtResponseVersion(body []byte, sql string, fallbackCols []ColumnMeta
 	default:
 		qCount := countSQLPlaceholders(sql)
 		if qCount > 0 {
+			ret.paramDescInferred = true
 			ret.paramDesc = make([]ParamDesc, qCount)
 			for i := range ret.paramDesc {
 				ret.paramDesc[i] = ParamDesc{Type: api.SqlTypeString, Nullability: api.NullabilityUnknown, Ordinal: i + 1}

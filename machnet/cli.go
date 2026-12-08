@@ -45,6 +45,21 @@ func (conn *ConnHandle) Error() (int, string) {
 	return conn.lastErr.code, conn.lastErr.msg
 }
 
+// SessionID returns the server session id assigned at connect time. It is the
+// ID shown in V$SESSION and accepted by ALTER SYSTEM CANCEL SESSION. It
+// returns 0 when the connection is not open.
+func (conn *ConnHandle) SessionID() uint64 {
+	if conn == nil {
+		return 0
+	}
+	conn.mu.Lock()
+	defer conn.mu.Unlock()
+	if conn.closed || conn.native == nil {
+		return 0
+	}
+	return conn.native.sessionID
+}
+
 // IsOpen reports whether the connection has not been closed/disconnected yet.
 // It also reports false once the underlying socket has been marked broken (see
 // NativeConn.markBrokenLocked), which is how a desynchronized connection gets
@@ -400,9 +415,7 @@ func (stmt *StmtHandle) Execute(ctx context.Context) error {
 	if len(res.columns) > 0 {
 		stmt.columns = res.columns
 	}
-	if len(res.paramDesc) > 0 {
-		stmt.paramDesc = res.paramDesc
-	}
+	stmt.paramDesc = executedParamDesc(stmt.paramDesc, res)
 	stmt.rows = res.rows
 	stmt.rowPos = 0
 	stmt.fetchLast = res.lastResult || len(stmt.columns) == 0
@@ -410,6 +423,17 @@ func (stmt *StmtHandle) Execute(ctx context.Context) error {
 		stmt.fetchSize = defaultFetchRows
 	}
 	return nil
+}
+
+// executedParamDesc returns the parameter metadata to keep after executing a
+// prepared statement. Execute responses usually carry no parameter metadata,
+// so the placeholder-count fallback (all STRING) must not replace the typed
+// metadata obtained at Prepare time.
+func executedParamDesc(prepared []ParamDesc, res *StmtExecResult) []ParamDesc {
+	if len(res.paramDesc) == 0 || (res.paramDescInferred && len(prepared) > 0) {
+		return prepared
+	}
+	return res.paramDesc
 }
 
 func (stmt *StmtHandle) ExecDirect(ctx context.Context, query string) error {

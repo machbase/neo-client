@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/machbase/neo-client/v2/api"
 )
 
 func buildStmtResponseBodyForTest(t *testing.T, stmtType StmtType, includeStmtType bool) []byte {
@@ -449,5 +451,43 @@ func TestCountSQLPlaceholdersSkipsCommentsAndQuotes(t *testing.T) {
 		if got := countSQLPlaceholders(tc.sql); got != tc.want {
 			t.Errorf("countSQLPlaceholders(%q) = %d, want %d", tc.sql, got, tc.want)
 		}
+	}
+}
+
+func TestExecuteKeepsPreparedParamDesc(t *testing.T) {
+	body := buildStmtResponseBodyForTest(t, 0, false)
+	res, err := parseStmtResponse(body, "INSERT INTO T VALUES (?, ?)", nil)
+	if err != nil {
+		t.Fatalf("parseStmtResponse() error = %v", err)
+	}
+	if !res.paramDescInferred || len(res.paramDesc) != 2 {
+		t.Fatalf("expected inferred paramDesc of 2, got inferred=%v len=%d", res.paramDescInferred, len(res.paramDesc))
+	}
+	prepared := []ParamDesc{{Type: api.SqlTypeInt32, Ordinal: 1}, {Type: api.SqlTypeDouble, Ordinal: 2}}
+	got := executedParamDesc(prepared, res)
+	if len(got) != 2 || got[0].Type != api.SqlTypeInt32 || got[1].Type != api.SqlTypeDouble {
+		t.Fatalf("prepared paramDesc was replaced: %+v", got)
+	}
+	if got := executedParamDesc(nil, res); len(got) != 2 || got[0].Type != api.SqlTypeString {
+		t.Fatalf("inferred paramDesc should be used without prepared metadata: %+v", got)
+	}
+	server := &StmtExecResult{paramDesc: []ParamDesc{{Type: api.SqlTypeInt64, Ordinal: 1}}}
+	if got := executedParamDesc(prepared, server); len(got) != 1 || got[0].Type != api.SqlTypeInt64 {
+		t.Fatalf("server paramDesc should replace prepared metadata: %+v", got)
+	}
+}
+
+func TestConnHandleSessionID(t *testing.T) {
+	var nilConn *ConnHandle
+	if got := nilConn.SessionID(); got != 0 {
+		t.Fatalf("nil conn SessionID() = %d", got)
+	}
+	conn := &ConnHandle{native: &NativeConn{sessionID: 42}}
+	if got := conn.SessionID(); got != 42 {
+		t.Fatalf("SessionID() = %d, want 42", got)
+	}
+	conn.closed = true
+	if got := conn.SessionID(); got != 0 {
+		t.Fatalf("closed conn SessionID() = %d, want 0", got)
 	}
 }
