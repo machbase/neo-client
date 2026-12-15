@@ -508,6 +508,19 @@ func TestCatalogAttributesVersion(t *testing.T) {
 	}
 }
 
+func TestImplicitDDLVersion(t *testing.T) {
+	for _, v := range []uint64{4, 5, 6} {
+		conn := &ConnHandle{native: &NativeConn{serverVersion: (4 << 48) | v}}
+		if conn.SupportsImplicitDDL() != (v >= 5) {
+			t.Fatalf("4.0.%d", v)
+		}
+		conn.closed = true
+		if conn.SupportsImplicitDDL() || (*ConnHandle)(nil).SupportsImplicitDDL() {
+			t.Fatal("inactive connection")
+		}
+	}
+}
+
 func TestBooleanResponseVersion(t *testing.T) {
 	w := newMarshalWriter(cmiAppendOpenProtocol, 1, 0)
 	w.addString(cmiPColNameID, "B")

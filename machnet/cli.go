@@ -236,13 +236,23 @@ func (conn *ConnHandle) SupportsDatabaseMetadata() bool {
 // SupportsCatalogAttributes reports whether the connection supports the
 // explicit column attributes, index kinds and TAG mappings introduced in 4.0.5.
 func (conn *ConnHandle) SupportsCatalogAttributes() bool {
+	return conn.supportsVersion(cmiCatalogAttributesVersion)
+}
+
+// SupportsImplicitDDL reports whether the engine commits and resumes the
+// transaction itself when executing a schema statement.
+func (conn *ConnHandle) SupportsImplicitDDL() bool {
+	return conn.supportsVersion((4 << 48) | 5)
+}
+
+func (conn *ConnHandle) supportsVersion(version uint64) bool {
 	if conn == nil {
 		return false
 	}
 	conn.mu.Lock()
 	defer conn.mu.Unlock()
-	return !conn.closed && conn.native != nil && protocolVersion() >= cmiCatalogAttributesVersion &&
-		conn.native.serverVersion >= cmiCatalogAttributesVersion
+	return !conn.closed && conn.native != nil && protocolVersion() >= version &&
+		conn.native.serverVersion >= version
 }
 
 func (conn *ConnHandle) ResetIOMetrics() (readBytes uint64, writtenBytes uint64, enabled bool) {
