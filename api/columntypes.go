@@ -376,6 +376,24 @@ const (
 	ColumnFlagBaseDistance = 0x11000000
 )
 
+// ColumnAttributes holds the logical properties exposed by M$SYS_COLUMNS.
+// A TAG name is a logical key, not a unique identifier for a measurement.
+type ColumnAttributes struct {
+	PrimaryKey    bool
+	NotNull       bool
+	AutoIncrement bool
+}
+
+// Attributes recovers the logical properties from a legacy catalog FLAG.
+// Prefer the explicit catalog fields when they are available.
+func (flag ColumnFlag) Attributes() ColumnAttributes {
+	return ColumnAttributes{
+		PrimaryKey:    flag&(ColumnFlagPrimaryKey|ColumnFlagTagName) != 0,
+		NotNull:       flag&(ColumnFlagNotNull|ColumnFlagPrimaryKey|ColumnFlagTagName|ColumnFlagBasetime|ColumnFlagSummarized) != 0,
+		AutoIncrement: flag&ColumnFlagAutoIncrement != 0,
+	}
+}
+
 func (flag ColumnFlag) String() string {
 	var rt []string
 	if flag&ColumnFlagPrimaryKey == ColumnFlagPrimaryKey {

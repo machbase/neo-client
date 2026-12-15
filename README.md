@@ -243,6 +243,7 @@ for _, rec := range records {
 
 Key points:
 
+- After `Connect`, `appender.Columns()` exposes `PrimaryKey`, `Nullable`, `Nullability` and `AutoIncrement` for each column. A TAG name is a logical key and can repeat across measurements. `Flag` keeps the original server bits. Native 4.0.5 connections use the explicit catalog attributes and older servers use the flag-based interpretation.
 - **Column selection**: the column list passed to `Connect` (or `WithInputColumns`) defines exactly which columns each `Append` call provides, in order. Columns of the table that are not listed are written as NULL. If the table above had additional columns beyond `NAME`, `TIME`, `VALUE`, they would all receive NULL.
 - **Omitting the column list** (e.g. `appender.Connect(ctx, dsn, "EXAMPLE")`) means the appender targets **every** column of the table: each `Append` call must then supply a value for every column — `nil` included — or it fails with a value-count error.
 - `Append` buffers rows; call `Flush()` to force a send, or rely on `Close()` to flush and report per-session success/fail counts.

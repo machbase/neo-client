@@ -491,3 +491,19 @@ func TestConnHandleSessionID(t *testing.T) {
 		t.Fatalf("closed conn SessionID() = %d, want 0", got)
 	}
 }
+
+func TestCatalogAttributesVersion(t *testing.T) {
+	if (*ConnHandle)(nil).SupportsCatalogAttributes() {
+		t.Fatal("nil connection")
+	}
+	for _, v := range []uint64{(4 << 48) | 4, (4 << 48) | 5, (4 << 48) | 6} {
+		conn := &ConnHandle{native: &NativeConn{serverVersion: v}}
+		if conn.SupportsCatalogAttributes() != (v >= (4<<48)|5) {
+			t.Fatalf("unexpected metadata support for %x", v)
+		}
+		conn.closed = true
+		if conn.SupportsCatalogAttributes() {
+			t.Fatal("closed connection")
+		}
+	}
+}

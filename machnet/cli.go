@@ -233,6 +233,18 @@ func (conn *ConnHandle) SupportsDatabaseMetadata() bool {
 	return nc != nil && nc.supportsV403()
 }
 
+// SupportsCatalogAttributes reports whether the connection supports the
+// explicit column attributes, index kinds and TAG mappings introduced in 4.0.5.
+func (conn *ConnHandle) SupportsCatalogAttributes() bool {
+	if conn == nil {
+		return false
+	}
+	conn.mu.Lock()
+	defer conn.mu.Unlock()
+	return !conn.closed && conn.native != nil && protocolVersion() >= cmiCatalogAttributesVersion &&
+		conn.native.serverVersion >= cmiCatalogAttributesVersion
+}
+
 func (conn *ConnHandle) ResetIOMetrics() (readBytes uint64, writtenBytes uint64, enabled bool) {
 	if conn == nil {
 		return 0, 0, false

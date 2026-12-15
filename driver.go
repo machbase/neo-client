@@ -283,6 +283,12 @@ func (c *Conn) SupportsDatabaseMetadata() bool {
 	return c != nil && c.handle != nil && c.handle.SupportsDatabaseMetadata()
 }
 
+// SupportsCatalogAttributes reports whether the native catalog includes
+// IS_PRIMARY_KEY, IS_NOT_NULL, IS_AUTO_INCREMENT and TAG mappings.
+func (c *Conn) SupportsCatalogAttributes() bool {
+	return c != nil && c.handle.SupportsCatalogAttributes()
+}
+
 func (c *Conn) Error() error {
 	return c.ErrorOf(nil)
 }

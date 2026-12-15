@@ -19,6 +19,7 @@ const (
 const cmiV403MetadataVersion uint64 = (4 << 48) | 3
 const cmiGeneratedRowIDVersion uint64 = (4 << 48) | 3
 const cmiArrayVersion uint64 = (4 << 48) | 4
+const cmiCatalogAttributesVersion uint64 = (4 << 48) | 5
 const cmiVectorVersion uint64 = (4 << 48) | 5
 
 const (
