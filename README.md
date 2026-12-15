@@ -538,3 +538,16 @@ go run ./_example/scanbytag.go -s 127.0.0.1:5656 -u sys -p manager
 - [_example/scanbytag.go struct tag scan and named parameters](./_example/scanbytag.go)
 - [_example/v870.go v8.7.x example](./_example/v870.go)
 - [Machbase 8.7.0 Changes](./docs/machbase-870-upgrade.md)
+
+## Canceling a running query
+
+Check `conn.SupportsCancel()` on the connected machnet handle. From another
+goroutine, call `conn.Cancel(ctx)` or `stmt.Cancel(ctx)` with a live context.
+A separate connection sends the request to the same server. Wait for the
+original execution to finish before reusing the statement. A query that already
+finished may succeed. An interrupted query returns Machbase error 3027.
+
+Older servers can still execute SQL. Explicit cancellation returns
+`machnet.ErrCancelNotSupported` there, and canceling a query context may close
+the original connection. The driver never logs in a second time to cancel.
+Configure routing so the cancellation reaches the same broker.

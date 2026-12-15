@@ -18,6 +18,7 @@ import (
 )
 
 type NativeConn struct {
+	cancel cancelState
 	// mu guards socket I/O (sendPackets/sendPacketsNoResponse/sendPacketsOptional
 	// and the append* helpers). See the lock hierarchy note above EnvHandle in
 	// cli.go: mu is only ever nested as StmtHandle.mu -> NativeConn.mu, never
@@ -194,6 +195,7 @@ func dialNative(cfg ConnConfig) (*NativeConn, error) {
 			lastErr = err
 			continue
 		}
+		nc.password = ""
 		return nc, nil
 	}
 	if lastErr == nil {
@@ -223,6 +225,7 @@ func (c *NativeConn) close() error {
 	if c.closed.Swap(true) {
 		return nil
 	}
+	c.clearCancel()
 	if c.netConn != nil {
 		return c.netConn.Close()
 	}
@@ -243,6 +246,7 @@ func (c *NativeConn) markBrokenLocked() {
 	if c.closed.Swap(true) {
 		return
 	}
+	c.clearCancel()
 	if c.netConn != nil {
 		_ = c.netConn.Close()
 	}
@@ -399,16 +403,24 @@ func (c *NativeConn) sendPackets(ctx context.Context, packets [][]byte, expected
 		_ = c.netConn.SetWriteDeadline(time.Now().Add(timeout))
 		defer c.netConn.SetWriteDeadline(time.Time{})
 	}
-	// A context deadline additionally bounds the read, unlike the fixed
-	// timeout above which only ever guarded the write side.
-	if ctx != nil {
-		if cd, ok := ctx.Deadline(); ok {
-			_ = c.netConn.SetReadDeadline(cd)
-			defer c.netConn.SetReadDeadline(time.Time{})
+	if c.cancel.enabled && expected >= cmiPrepareProtocol && expected <= cmiFetchProtocol {
+		finish, err := c.beginCancelable(ctx, packets[0])
+		if err != nil {
+			return nil, err
 		}
+		defer finish()
+	} else {
+		// A context deadline additionally bounds the read, unlike the fixed
+		// timeout above which only ever guarded the write side.
+		if ctx != nil {
+			if cd, ok := ctx.Deadline(); ok {
+				_ = c.netConn.SetReadDeadline(cd)
+				defer c.netConn.SetReadDeadline(time.Time{})
+			}
+		}
+		stop := c.watchContext(ctx)
+		defer stop()
 	}
-	stop := c.watchContext(ctx)
-	defer stop()
 	for _, p := range packets {
 		if err := writePacket(c.bw, p); err != nil {
 			return nil, c.ctxAbortErr(ctx, err)
@@ -604,7 +616,7 @@ func (c *NativeConn) connectProtocol() error {
 			c.serverEndian = 0
 		}
 	}
-	return nil
+	return c.negotiateCancel(units)
 }
 
 func (c *NativeConn) supportsV403() bool {
@@ -744,7 +756,7 @@ func (c *NativeConn) fetchRowsChunk(ctx context.Context, stmtID uint32, columns 
 			fetchRows = defaultFetchRows
 		}
 	}
-	w := newMarshalWriter(cmiFetchProtocol, stmtID, 0)
+	w := c.queryWriter(cmiFetchProtocol, stmtID)
 	w.addUInt32(cmiFIDID, stmtID)
 	w.addSInt64(cmiFRowsID, fetchRows)
 	body, err := c.sendPackets(ctx, w.finalize(), cmiFetchProtocol, c.queryTimeout)
@@ -772,7 +784,7 @@ func (c *NativeConn) fetchRowsChunk(ctx context.Context, stmtID uint32, columns 
 				if m, ok := firstUnit(units, cmiRMessageID); ok {
 					msg = string(m.data)
 				}
-				return nil, false, makeServerErr(statusErrNo(statusVal), msg)
+				return nil, false, queryError(ctx, makeServerErr(statusErrNo(statusVal), msg))
 			}
 		}
 	}
@@ -799,7 +811,7 @@ func (c *NativeConn) fetchRowsChunk(ctx context.Context, stmtID uint32, columns 
 }
 
 func (c *NativeConn) execDirect(ctx context.Context, stmtID uint32, sql string) (*StmtExecResult, error) {
-	w := newMarshalWriter(cmiExecDirectProtocol, stmtID, 0)
+	w := c.queryWriter(cmiExecDirectProtocol, stmtID)
 	w.addString(cmiDStatementID, sql)
 	w.addUInt64(cmiPIDID, uint64(stmtID))
 	w.addSInt64(cmiFRowsID, c.fetchRows)
@@ -809,7 +821,7 @@ func (c *NativeConn) execDirect(ctx context.Context, stmtID uint32, sql string) 
 	}
 	ret, err := parseStmtResponseVersion(body, sql, nil, true, c.supportsV403(), c.supportsGeneratedRowID())
 	if err != nil {
-		return nil, err
+		return nil, queryError(ctx, err)
 	}
 	if ret.lastResult && ret.rowCount == 0 && len(ret.columns) > 0 {
 		ret.rowCount = int64(len(ret.rows))
@@ -821,7 +833,7 @@ func (c *NativeConn) execDirect(ctx context.Context, stmtID uint32, sql string) 
 }
 
 func (c *NativeConn) prepare(ctx context.Context, stmtID uint32, sql string) (*StmtExecResult, error) {
-	w := newMarshalWriter(cmiPrepareProtocol, stmtID, 0)
+	w := c.queryWriter(cmiPrepareProtocol, stmtID)
 	w.addUInt64(cmiPIDID, uint64(stmtID))
 	w.addString(cmiPStatementID, sql)
 	body, err := c.sendPackets(ctx, w.finalize(), cmiPrepareProtocol, c.queryTimeout)
@@ -830,7 +842,7 @@ func (c *NativeConn) prepare(ctx context.Context, stmtID uint32, sql string) (*S
 	}
 	ret, err := parseStmtResponseVersion(body, sql, nil, true, c.supportsV403(), c.supportsGeneratedRowID())
 	if err != nil {
-		return nil, err
+		return nil, queryError(ctx, err)
 	}
 	if ret.stmtType == 0 {
 		ret.stmtType = inferStmtType(sql)
@@ -839,7 +851,7 @@ func (c *NativeConn) prepare(ctx context.Context, stmtID uint32, sql string) (*S
 }
 
 func (c *NativeConn) executePrepared(ctx context.Context, stmtID uint32, sql string, params []BoundParam, preparedCols []ColumnMeta) (*StmtExecResult, error) {
-	w := newMarshalWriter(cmiExecuteProtocol, stmtID, 0)
+	w := c.queryWriter(cmiExecuteProtocol, stmtID)
 	w.addUInt64(cmiPIDID, uint64(stmtID))
 	w.addSInt64(cmiFRowsID, c.fetchRows)
 	if len(params) > 0 {
@@ -862,7 +874,7 @@ func (c *NativeConn) executePrepared(ctx context.Context, stmtID uint32, sql str
 	}
 	ret, err := parseStmtResponseVersion(body, sql, preparedCols, false, c.supportsV403(), c.supportsGeneratedRowID())
 	if err != nil {
-		return nil, err
+		return nil, queryError(ctx, err)
 	}
 	if ret.lastResult && ret.rowCount == 0 && len(ret.columns) > 0 {
 		ret.rowCount = int64(len(ret.rows))
@@ -1066,6 +1078,7 @@ func (c *NativeConn) appendClose(stmtID uint32) (int64, int64, error) {
 		return 0, 0, c.retireOnTimeout(err)
 	}
 
+	var dataErr error
 	for {
 		if c.queryTimeout > 0 {
 			_ = c.netConn.SetReadDeadline(time.Now().Add(c.queryTimeout))
@@ -1080,11 +1093,17 @@ func (c *NativeConn) appendClose(stmtID uint32) (int64, int64, error) {
 		}
 		switch c.packet.protocol {
 		case cmiAppendDataProtocol:
-			if err := parseAppendDataResponse(c.packet.body); err != nil {
-				return 0, 0, err
+			// A rejected row may precede the close acknowledgement. Consume
+			// that acknowledgement before the next FREE uses this socket.
+			if dataErr == nil {
+				dataErr = parseAppendDataResponse(c.packet.body)
 			}
 		case cmiAppendCloseProtocol:
-			return parseAppendCloseResponse(c.packet.body)
+			ok, fail, err := parseAppendCloseResponse(c.packet.body)
+			if err == nil {
+				err = dataErr
+			}
+			return ok, fail, err
 		default:
 			c.markBrokenLocked()
 			return 0, 0, fmt.Errorf("unexpected protocol %d expected %d", c.packet.protocol, cmiAppendCloseProtocol)

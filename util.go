@@ -1,7 +1,9 @@
 package client
 
 import (
+	"context"
 	"database/sql/driver"
+	"errors"
 	"fmt"
 	"math"
 	"net"
@@ -145,6 +147,10 @@ func normalizeNamedValue(value any) (any, error) {
 // ErrorOf result in a Result/Row/Rows field for later inspection should call
 // ErrorOf alone and let the eventual driver-facing caller normalize it.
 func normalizeError(err error) error {
+	// A canceled operation might already have committed. Never request replay.
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
 	if err == nil {
 		return nil
 	}
@@ -170,6 +176,9 @@ func normalizeError(err error) error {
 // method into a single choke point; this comment plus grepping for
 // `.ErrorOf(` call sites is the current safeguard.)
 func formatMachcliError(code int, msg string, cause error) error {
+	if errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
+		return cause
+	}
 	if code == 0 && msg == "" && cause == nil {
 		// no error
 		return nil
