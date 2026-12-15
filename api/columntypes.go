@@ -10,65 +10,67 @@ import (
 type ColumnType int
 
 const (
-	ColumnTypeShort        ColumnType = iota + 4 // cmdInt16Type
-	ColumnTypeUShort       ColumnType = 104      // cmdUInt16Type
-	ColumnTypeInteger      ColumnType = 8        // cmdInt32Type
-	ColumnTypeUInteger     ColumnType = 108      // cmdUInt32Type
-	ColumnTypeLong         ColumnType = 12       // cmdInt64Type
-	ColumnTypeULong        ColumnType = 112      // cmdUInt64Type
-	ColumnTypeFloat        ColumnType = 16       // cmdFlt32Type
-	ColumnTypeDouble       ColumnType = 20       // cmdFlt64Type
-	ColumnTypeVarchar      ColumnType = 5        // cmdVarcharType
-	ColumnTypeText         ColumnType = 49       // cmdTextType
-	ColumnTypeClob         ColumnType = 53       // cmdClobType
-	ColumnTypeBlob         ColumnType = 57       // cmdBlobType
-	ColumnTypeBinary       ColumnType = 97       // cmdBinaryType
-	ColumnTypeDatetime     ColumnType = 6        // cmdDateType
-	ColumnTypeIPv4         ColumnType = 32       // cmdIPv4Type
-	ColumnTypeIPv6         ColumnType = 36       // cmdIPv6Type
-	ColumnTypeIPNet        ColumnType = 101      // cmdIPNetType
-	ColumnTypeJSON         ColumnType = 61       // cmdJSONType
-	ColumnTypeNull         ColumnType = 24       // cmdNullType
-	ColumnTypeBool         ColumnType = 40       // cmdBoolType
-	ColumnTypeDecimal      ColumnType = 132      // cmdDecimalType
-	ColumnTypeInt16Array   ColumnType = 137
-	ColumnTypeUInt16Array  ColumnType = 141
-	ColumnTypeInt32Array   ColumnType = 145
-	ColumnTypeUInt32Array  ColumnType = 149
-	ColumnTypeInt64Array   ColumnType = 153
-	ColumnTypeUInt64Array  ColumnType = 157
-	ColumnTypeFloatArray   ColumnType = 161
-	ColumnTypeDoubleArray  ColumnType = 165
-	ColumnTypeDecimalArray ColumnType = 169
-	ColumnTypeVector       ColumnType = 173
-	ColumnTypeChar         ColumnType = 45 // cmdCharType
-	ColumnTypeDate         ColumnType = 176
-	ColumnTypeTime         ColumnType = 180
-	ColumnTypeUnknown      ColumnType = 0
+	ColumnTypeShort          ColumnType = iota + 4 // cmdInt16Type
+	ColumnTypeUShort         ColumnType = 104      // cmdUInt16Type
+	ColumnTypeInteger        ColumnType = 8        // cmdInt32Type
+	ColumnTypeUInteger       ColumnType = 108      // cmdUInt32Type
+	ColumnTypeLong           ColumnType = 12       // cmdInt64Type
+	ColumnTypeULong          ColumnType = 112      // cmdUInt64Type
+	ColumnTypeFloat          ColumnType = 16       // cmdFlt32Type
+	ColumnTypeDouble         ColumnType = 20       // cmdFlt64Type
+	ColumnTypeVarchar        ColumnType = 5        // cmdVarcharType
+	ColumnTypeText           ColumnType = 49       // cmdTextType
+	ColumnTypeClob           ColumnType = 53       // cmdClobType
+	ColumnTypeBlob           ColumnType = 57       // cmdBlobType
+	ColumnTypeBinary         ColumnType = 97       // cmdBinaryType
+	ColumnTypeDatetime       ColumnType = 6        // cmdDateType
+	ColumnTypeIPv4           ColumnType = 32       // cmdIPv4Type
+	ColumnTypeIPv6           ColumnType = 36       // cmdIPv6Type
+	ColumnTypeIPNet          ColumnType = 101      // cmdIPNetType
+	ColumnTypeJSON           ColumnType = 61       // cmdJSONType
+	ColumnTypeNull           ColumnType = 24       // cmdNullType
+	ColumnTypeBool           ColumnType = 40       // cmdBoolType
+	ColumnTypeDecimal        ColumnType = 132      // cmdDecimalType
+	ColumnTypeInt16Array     ColumnType = 137
+	ColumnTypeUInt16Array    ColumnType = 141
+	ColumnTypeInt32Array     ColumnType = 145
+	ColumnTypeUInt32Array    ColumnType = 149
+	ColumnTypeInt64Array     ColumnType = 153
+	ColumnTypeUInt64Array    ColumnType = 157
+	ColumnTypeFloatArray     ColumnType = 161
+	ColumnTypeDoubleArray    ColumnType = 165
+	ColumnTypeDecimalArray   ColumnType = 169
+	ColumnTypeVector         ColumnType = 173
+	ColumnTypeChar           ColumnType = 45 // cmdCharType
+	ColumnTypeDate           ColumnType = 176
+	ColumnTypeTime           ColumnType = 180
+	ColumnTypeLocalTimestamp ColumnType = 188
+	ColumnTypeUnknown        ColumnType = 0
 )
 
 const (
-	COLUMN_TYPE_SHORT    = "short"
-	COLUMN_TYPE_USHORT   = "ushort"
-	COLUMN_TYPE_INTEGER  = "integer"
-	COLUMN_TYPE_UINTEGER = "uinteger"
-	COLUMN_TYPE_LONG     = "long"
-	COLUMN_TYPE_ULONG    = "ulong"
-	COLUMN_TYPE_FLOAT    = "float"
-	COLUMN_TYPE_DOUBLE   = "double"
-	COLUMN_TYPE_BOOLEAN  = "boolean"
-	COLUMN_TYPE_DATE     = "date"
-	COLUMN_TYPE_TIME     = "time"
-	COLUMN_TYPE_DATETIME = "datetime"
-	COLUMN_TYPE_VARCHAR  = "varchar"
-	COLUMN_TYPE_IPV4     = "ipv4"
-	COLUMN_TYPE_IPV6     = "ipv6"
-	COLUMN_TYPE_TEXT     = "text"
-	COLUMN_TYPE_CLOB     = "clob"
-	COLUMN_TYPE_BLOB     = "blob"
-	COLUMN_TYPE_BINARY   = "binary"
-	COLUMN_TYPE_JSON     = "json"
-	COLUMN_TYPE_DECIMAL  = "decimal"
+	COLUMN_TYPE_SHORT           = "short"
+	COLUMN_TYPE_USHORT          = "ushort"
+	COLUMN_TYPE_INTEGER         = "integer"
+	COLUMN_TYPE_UINTEGER        = "uinteger"
+	COLUMN_TYPE_LONG            = "long"
+	COLUMN_TYPE_ULONG           = "ulong"
+	COLUMN_TYPE_FLOAT           = "float"
+	COLUMN_TYPE_DOUBLE          = "double"
+	COLUMN_TYPE_BOOLEAN         = "boolean"
+	COLUMN_TYPE_DATE            = "date"
+	COLUMN_TYPE_TIME            = "time"
+	COLUMN_TYPE_LOCAL_TIMESTAMP = "timestamp without time zone"
+	COLUMN_TYPE_DATETIME        = "datetime"
+	COLUMN_TYPE_VARCHAR         = "varchar"
+	COLUMN_TYPE_IPV4            = "ipv4"
+	COLUMN_TYPE_IPV6            = "ipv6"
+	COLUMN_TYPE_TEXT            = "text"
+	COLUMN_TYPE_CLOB            = "clob"
+	COLUMN_TYPE_BLOB            = "blob"
+	COLUMN_TYPE_BINARY          = "binary"
+	COLUMN_TYPE_JSON            = "json"
+	COLUMN_TYPE_DECIMAL         = "decimal"
 )
 
 func (typ ColumnType) String() string {
@@ -105,6 +107,8 @@ func (typ ColumnType) String() string {
 		return COLUMN_TYPE_DATE
 	case ColumnTypeTime:
 		return COLUMN_TYPE_TIME
+	case ColumnTypeLocalTimestamp:
+		return COLUMN_TYPE_LOCAL_TIMESTAMP
 	case ColumnTypeDatetime:
 		return COLUMN_TYPE_DATETIME
 	case ColumnTypeIPv4:
@@ -174,6 +178,8 @@ func ParseColumnType(typeName string) ColumnType {
 		return ColumnTypeDate
 	case COLUMN_TYPE_TIME:
 		return ColumnTypeTime
+	case COLUMN_TYPE_LOCAL_TIMESTAMP:
+		return ColumnTypeLocalTimestamp
 	case COLUMN_TYPE_DATETIME:
 		return ColumnTypeDatetime
 	case COLUMN_TYPE_IPV4:
@@ -229,6 +235,8 @@ func (typ ColumnType) ToSqlType() SqlType {
 		return SqlTypeDate
 	case ColumnTypeTime:
 		return SqlTypeTime
+	case ColumnTypeLocalTimestamp:
+		return SqlTypeLocalTimestamp
 	case ColumnTypeDatetime:
 		return SqlTypeDatetime
 	case ColumnTypeFloat:
@@ -317,6 +325,8 @@ func (typ ColumnType) MakeBuffer() (any, error) {
 		return new(sql.NullString), nil
 	case ColumnTypeTime:
 		return new(sql.NullString), nil
+	case ColumnTypeLocalTimestamp:
+		return new(sql.NullString), nil
 	case ColumnTypeDatetime:
 		return new(sql.NullTime), nil
 		//return new(time.Time), nil
@@ -373,6 +383,8 @@ func (typ ColumnType) DataType() DataType {
 	case ColumnTypeDate:
 		return DataTypeString
 	case ColumnTypeTime:
+		return DataTypeString
+	case ColumnTypeLocalTimestamp:
 		return DataTypeString
 	case ColumnTypeDatetime:
 		return DataTypeDatetime

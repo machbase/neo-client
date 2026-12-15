@@ -438,6 +438,9 @@ func encodeAppendColumnValue(col ColumnMeta, value any, serverEndian uint32) ([]
 		var ret [8]byte
 		putUint64ByEndian(ret[:], bits, serverEndian)
 		return ret[:], nil
+	case cmdLocalTimestampType:
+		_, data, err := encodeBoundParam(BoundParam{sqlType: api.SqlTypeLocalTimestamp, value: value})
+		return data, err
 	case cmdDateType:
 		v, err := toDateTimeInt64(value)
 		if err != nil {

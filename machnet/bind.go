@@ -54,6 +54,13 @@ func encodeParamsVersion(params []BoundParam, v403, v405 bool) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("bind %d: %w", idx, err)
 		}
+		// A 4.0.4 peer only understands the ISO string representation.
+		if !v405 && p.sqlType == api.SqlTypeLocalTimestamp {
+			typ, data = cmdVarcharType, nil
+			if !p.isNull && p.value != nil {
+				data = []byte(fmt.Sprint(p.value))
+			}
+		}
 		entryLen := 11
 		if v403 {
 			entryLen = 12
@@ -114,6 +121,8 @@ func encodeBoundParam(p BoundParam) (int, []byte, error) {
 			b := make([]byte, 4)
 			binary.BigEndian.PutUint32(b, 0x80000000)
 			return cmdType, b, nil
+		case api.SqlTypeLocalTimestamp:
+			return cmdType, make([]byte, 12), nil
 		case api.SqlTypeTime, api.SqlTypeInt64:
 			b := make([]byte, 8)
 			binary.BigEndian.PutUint64(b, 0x8000000000000000)
@@ -201,6 +210,19 @@ func encodeBoundParam(p BoundParam) (int, []byte, error) {
 		}
 		days := (v.Unix() - civilEpoch.Unix()) / 86400
 		return cmdType, binary.BigEndian.AppendUint32(nil, uint32(days)), nil
+	case api.SqlTypeLocalTimestamp:
+		text := fmt.Sprint(p.value)
+		if len(text) < 19 || len(text) > 29 || text[13] != ':' || text[16] != ':' || strings.Contains(text, ",") || (text[10] != 'T' && text[10] != ' ') {
+			return 0, nil, fmt.Errorf("invalid TIMESTAMP WITHOUT TIME ZONE value")
+		}
+		v, err := time.Parse(time.DateTime, text[:10]+" "+text[11:])
+		if err != nil || v.Year() == 0 {
+			return 0, nil, fmt.Errorf("invalid TIMESTAMP WITHOUT TIME ZONE value")
+		}
+		midnight := v.Truncate(24 * time.Hour)
+		ordinal := (midnight.Unix()-time.Time{}.Unix())/86400 + 1
+		data := binary.BigEndian.AppendUint32(nil, uint32(ordinal))
+		return cmdType, binary.BigEndian.AppendUint64(data, uint64(v.Sub(midnight))), nil
 	case api.SqlTypeTime:
 		text := fmt.Sprint(p.value)
 		layout := time.TimeOnly

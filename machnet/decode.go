@@ -263,6 +263,18 @@ func decodeFixedField(col ColumnMeta, field []byte) any {
 			return nil
 		}
 		return civilEpoch.AddDate(0, 0, int(days)).Format(time.DateOnly)
+	case cmdLocalTimestampType:
+		if len(field) < 12 {
+			return nil
+		}
+		day := binary.BigEndian.Uint32(field)
+		nanos := binary.BigEndian.Uint64(field[4:])
+		if day == 0 || day > 3652059 || nanos >= 86400000000000 {
+			return nil
+		}
+		scale := min(max(col.scale, 0), 9)
+		v := time.Time{}.AddDate(0, 0, int(day)-1).Add(time.Duration(nanos))
+		return v.Format("2006-01-02 15:04:05.000000000")[:19+scale+min(scale, 1)]
 	case cmdTimeOnlyType:
 		if len(field) < 8 {
 			return nil
