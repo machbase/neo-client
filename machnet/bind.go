@@ -180,7 +180,13 @@ func encodeBoundParam(p BoundParam) (int, []byte, error) {
 
 	switch p.sqlType {
 	case api.SqlTypeBoolean:
-		v, err := strconv.ParseBool(fmt.Sprint(p.value))
+		var v bool
+		var err error
+		if text, ok := p.value.(string); ok {
+			v, err = strconv.ParseBool(text)
+		} else {
+			v, err = toAppendBool(p.value)
+		}
 		if err != nil {
 			return 0, nil, err
 		}

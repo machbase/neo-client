@@ -55,3 +55,24 @@ func TestCivilRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestBooleanIntegerInput(t *testing.T) {
+	for _, value := range []any{0, 1, int8(0), uint8(1), int16(0), uint16(1), int32(0), uint32(1), int64(0), uint64(1), 2, -1, uint64(1) << 63, float32(0), float64(1), 1.5} {
+		b, err := toAppendBool(value)
+		_, data, bindErr := encodeBoundParam(BoundParam{sqlType: api.SqlTypeBoolean, value: value})
+		switch value {
+		case 0, int8(0), int16(0), int32(0), int64(0):
+			if err != nil || bindErr != nil || b || !bytes.Equal(data, []byte{0, 0}) {
+				t.Errorf("false input %T %v", value, value)
+			}
+		case 1, uint8(1), uint16(1), uint32(1), uint64(1):
+			if err != nil || bindErr != nil || !b || !bytes.Equal(data, []byte{0, 1}) {
+				t.Errorf("true input %T %v", value, value)
+			}
+		default:
+			if err == nil || bindErr == nil {
+				t.Errorf("accepted %T %v", value, value)
+			}
+		}
+	}
+}
