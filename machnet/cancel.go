@@ -12,12 +12,12 @@ import (
 )
 
 const (
-	cancelProtocol = 20
-	cancelCapID    = 0x45
-	cancelKeyID    = 0x46
-	requestID      = 0x47
-	cancelStatusID = 0x48
-	cancelTimeout  = 5 * time.Second
+	cancelProtocol        = 20
+	cancelVersion  uint64 = (4 << 48) | 5
+	cancelKeyID           = 0x46
+	requestID             = 0x47
+	cancelStatusID        = 0x48
+	cancelTimeout         = 5 * time.Second
 )
 
 // Preserve both the server code and the caller's cancellation cause. A
@@ -50,13 +50,13 @@ type cancelState struct {
 }
 
 func (c *NativeConn) negotiateCancel(units map[uint32][]MarshalUnit) error {
-	caps, keys := units[cancelCapID], units[cancelKeyID]
-	if len(caps) == 0 && len(keys) == 0 {
+	keys := units[cancelKeyID]
+	if len(keys) == 0 {
 		return nil
 	}
-	if len(caps) != 1 || caps[0].typ != cmiUIntType || binary.LittleEndian.Uint32(caps[0].data) != 1 ||
-		len(keys) != 1 || keys[0].typ != cmiBinaryType || len(keys[0].data) != 32 || c.sessionID == 0 {
-		return errors.New("invalid native cancellation capability")
+	if c.serverVersion < cancelVersion || protocolVersion() < cancelVersion || len(keys) != 1 || keys[0].typ != cmiBinaryType ||
+		len(keys[0].data) != 32 || c.sessionID == 0 {
+		return errors.New("invalid native cancellation credentials")
 	}
 	copy(c.cancel.key[:], keys[0].data)
 	clear(keys[0].data)

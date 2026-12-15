@@ -13,21 +13,22 @@ import (
 	"time"
 )
 
-func TestCancelNegotiation(t *testing.T) {
+func TestCancelConnectCredentials(t *testing.T) {
 	for _, test := range []struct {
-		name  string
-		cap   bool
-		size  int
-		valid bool
+		name    string
+		version uint64
+		size    int
+		valid   bool
 	}{
-		{"legacy", false, 0, true}, {"enabled", true, 32, true}, {"missing", true, 0, false}, {"truncated", true, 31, false}, {"unsolicited", false, 32, false},
+		{"legacy", (4 << 48) | 4, 0, true},
+		{"current with key", cancelVersion, 32, true},
+		{"server without key", cancelVersion, 0, true},
+		{"truncated", cancelVersion, 31, false},
+		{"unexpected legacy key", (4 << 48) | 4, 32, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			c := &NativeConn{sessionID: 7}
+			c := &NativeConn{sessionID: 7, serverVersion: test.version}
 			w := newMarshalWriter(cmiConnectProtocol, 0, 0)
-			if test.cap {
-				w.addUInt32(cancelCapID, 1)
-			}
 			if test.size != 0 {
 				w.addBinary(cancelKeyID, make([]byte, test.size))
 			}
@@ -44,7 +45,7 @@ func TestCancelNegotiation(t *testing.T) {
 			packet := c.queryWriter(cmiFetchProtocol, 2)
 			packet.addUInt32(cmiFIDID, 2)
 			data := packet.finalize()[0]
-			if test.cap {
+			if test.size > 0 {
 				end, err := c.beginCancelable(context.Background(), data)
 				if err != nil {
 					t.Fatal(err)

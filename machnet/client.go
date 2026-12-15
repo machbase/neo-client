@@ -510,7 +510,6 @@ func (c *NativeConn) connectProtocol() error {
 
 	w := newMarshalWriter(cmiConnectProtocol, 0, 0)
 	w.addUInt64(cmiCVersionID, protocolVersion())
-	w.addUInt32(cancelCapID, 1)
 	w.addString(cmiCClientID, "CLI")
 	w.addString(cmiCDatabaseID, "data")
 	w.addString(cmiCUserID, c.user)
@@ -566,7 +565,6 @@ func (c *NativeConn) connectProtocol() error {
 		}
 		w2 := newMarshalWriter(cmiConnectProtocol, 0, 0)
 		w2.addUInt64(cmiCVersionID, protocolVersion())
-		w2.addUInt32(cancelCapID, 1)
 		w2.addString(cmiCClientID, "CLI")
 		w2.addString(cmiCDatabaseID, "data")
 		w2.addString(cmiCUserID, c.user)
