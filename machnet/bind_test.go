@@ -34,3 +34,24 @@ func TestEncodeBoundParamNullIntegerSentinels(t *testing.T) {
 		})
 	}
 }
+
+func TestCivilRoundTrip(t *testing.T) {
+	for _, tc := range []struct {
+		typ   api.SqlType
+		value any
+	}{
+		{api.SqlTypeBoolean, false}, {api.SqlTypeBoolean, true},
+		{api.SqlTypeDate, "0001-01-01"}, {api.SqlTypeDate, "2000-01-01"}, {api.SqlTypeDate, "9999-12-31"},
+		{api.SqlTypeTime, "00:00:00.000000000"}, {api.SqlTypeTime, "23:59:59.999999999"},
+	} {
+		for _, value := range []any{nil, tc.value} {
+			typ, data, err := encodeBoundParam(BoundParam{sqlType: tc.typ, value: value, isNull: value == nil})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := decodeFixedField(ColumnMeta{spinerType: typ, scale: 9}, data); got != value {
+				t.Errorf("type %d: got %v, want %v", typ, got, value)
+			}
+		}
+	}
+}

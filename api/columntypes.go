@@ -42,6 +42,8 @@ const (
 	ColumnTypeDecimalArray ColumnType = 169
 	ColumnTypeVector       ColumnType = 173
 	ColumnTypeChar         ColumnType = 45 // cmdCharType
+	ColumnTypeDate         ColumnType = 176
+	ColumnTypeTime         ColumnType = 180
 	ColumnTypeUnknown      ColumnType = 0
 )
 
@@ -54,6 +56,9 @@ const (
 	COLUMN_TYPE_ULONG    = "ulong"
 	COLUMN_TYPE_FLOAT    = "float"
 	COLUMN_TYPE_DOUBLE   = "double"
+	COLUMN_TYPE_BOOLEAN  = "boolean"
+	COLUMN_TYPE_DATE     = "date"
+	COLUMN_TYPE_TIME     = "time"
 	COLUMN_TYPE_DATETIME = "datetime"
 	COLUMN_TYPE_VARCHAR  = "varchar"
 	COLUMN_TYPE_IPV4     = "ipv4"
@@ -94,6 +99,12 @@ func (typ ColumnType) String() string {
 		return COLUMN_TYPE_BLOB
 	case ColumnTypeBinary:
 		return COLUMN_TYPE_BINARY
+	case ColumnTypeBool:
+		return COLUMN_TYPE_BOOLEAN
+	case ColumnTypeDate:
+		return COLUMN_TYPE_DATE
+	case ColumnTypeTime:
+		return COLUMN_TYPE_TIME
 	case ColumnTypeDatetime:
 		return COLUMN_TYPE_DATETIME
 	case ColumnTypeIPv4:
@@ -157,6 +168,12 @@ func ParseColumnType(typeName string) ColumnType {
 		return ColumnTypeBlob
 	case COLUMN_TYPE_BINARY:
 		return ColumnTypeBinary
+	case COLUMN_TYPE_BOOLEAN, "bool":
+		return ColumnTypeBool
+	case COLUMN_TYPE_DATE:
+		return ColumnTypeDate
+	case COLUMN_TYPE_TIME:
+		return ColumnTypeTime
 	case COLUMN_TYPE_DATETIME:
 		return ColumnTypeDatetime
 	case COLUMN_TYPE_IPV4:
@@ -206,6 +223,12 @@ func (typ ColumnType) ToSqlType() SqlType {
 		return SqlTypeInt64
 	case ColumnTypeULong:
 		return SqlTypeUInt64
+	case ColumnTypeBool:
+		return SqlTypeBoolean
+	case ColumnTypeDate:
+		return SqlTypeDate
+	case ColumnTypeTime:
+		return SqlTypeTime
 	case ColumnTypeDatetime:
 		return SqlTypeDatetime
 	case ColumnTypeFloat:
@@ -288,6 +311,12 @@ func (typ ColumnType) MakeBuffer() (any, error) {
 	case ColumnTypeJSON:
 		return new(sql.Null[JSONString]), nil
 		//return new(JSONString), nil
+	case ColumnTypeBool:
+		return new(sql.NullBool), nil
+	case ColumnTypeDate:
+		return new(sql.NullString), nil
+	case ColumnTypeTime:
+		return new(sql.NullString), nil
 	case ColumnTypeDatetime:
 		return new(sql.NullTime), nil
 		//return new(time.Time), nil
@@ -339,6 +368,12 @@ func (typ ColumnType) DataType() DataType {
 		return DataTypeBinary
 	case ColumnTypeBinary:
 		return DataTypeBinary
+	case ColumnTypeBool:
+		return DataTypeBoolean
+	case ColumnTypeDate:
+		return DataTypeString
+	case ColumnTypeTime:
+		return DataTypeString
 	case ColumnTypeDatetime:
 		return DataTypeDatetime
 	case ColumnTypeIPv4:

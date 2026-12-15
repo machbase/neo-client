@@ -44,7 +44,7 @@ func buildGeneratedRowIDResponseBodyForTest(t *testing.T, rowID uint64) []byte {
 func TestParseGeneratedRowIDVersionGateAndBits(t *testing.T) {
 	for _, value := range []uint64{0, 1, 0x8000000000000000, 0xfffffffffffffffe} {
 		body := buildGeneratedRowIDResponseBodyForTest(t, value)
-		modern, err := parseStmtResponseVersion(body, "INSERT", nil, true, true, true)
+		modern, err := parseStmtResponseVersion(body, "INSERT", nil, true, true, true, false)
 		if err != nil {
 			t.Fatalf("parse modern generated ROWID %#x: %v", value, err)
 		}
@@ -52,7 +52,7 @@ func TestParseGeneratedRowIDVersionGateAndBits(t *testing.T) {
 			t.Fatalf("modern generated ROWID = (%#x, %v), want (%#x, true)", modern.rowID, modern.hasRowID, value)
 		}
 
-		legacy, err := parseStmtResponseVersion(body, "INSERT", nil, true, true, false)
+		legacy, err := parseStmtResponseVersion(body, "INSERT", nil, true, true, false, false)
 		if err != nil {
 			t.Fatalf("parse legacy generated ROWID %#x: %v", value, err)
 		}
@@ -62,7 +62,7 @@ func TestParseGeneratedRowIDVersionGateAndBits(t *testing.T) {
 	}
 
 	body := buildStmtResponseBodyForTest(t, 0, false)
-	result, err := parseStmtResponseVersion(body, "SELECT", nil, true, true, true)
+	result, err := parseStmtResponseVersion(body, "SELECT", nil, true, true, true, false)
 	if err != nil {
 		t.Fatalf("parse missing generated ROWID: %v", err)
 	}
@@ -504,6 +504,25 @@ func TestCatalogAttributesVersion(t *testing.T) {
 		conn.closed = true
 		if conn.SupportsCatalogAttributes() {
 			t.Fatal("closed connection")
+		}
+	}
+}
+
+func TestBooleanResponseVersion(t *testing.T) {
+	w := newMarshalWriter(cmiAppendOpenProtocol, 1, 0)
+	w.addString(cmiPColNameID, "B")
+	w.addUInt64(cmiPColTypeID, uint64(cmdBoolType)<<56)
+	body := w.finalize()[0][packetHeaderSize:]
+	for _, v := range []uint64{4, 5} {
+		c := &NativeConn{serverVersion: (4 << 48) | v}
+		res, err := parseStmtResponseVersion(body, "SELECT", nil, true, true, true, c.supportsCivilTypes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		col := res.columns[0]
+		got := decodeFixedField(col, []byte{0, 1})
+		if (v == 4 && (got != int16(1) || col.sqlType != api.SqlTypeInt16)) || (v == 5 && (got != true || col.sqlType != api.SqlTypeBoolean)) {
+			t.Fatalf("version %d: %v (%v)", v, got, col.sqlType)
 		}
 	}
 }

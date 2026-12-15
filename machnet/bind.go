@@ -77,19 +77,22 @@ func encodeParams(params []BoundParam, v403 bool) ([]byte, error) {
 	return buf, nil
 }
 
+// Civil fields use days since 2000 and nanoseconds since midnight, independent of the session zone.
+var civilEpoch = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+
 func encodeBoundParam(p BoundParam) (int, []byte, error) {
 	cmdType := sqlTypeToCmdType(p.sqlType)
 	if p.isNull || p.value == nil {
 		switch p.sqlType {
-		case api.SqlTypeInt16:
+		case api.SqlTypeBoolean, api.SqlTypeInt16:
 			b := make([]byte, 2)
 			binary.BigEndian.PutUint16(b, 0x8000)
 			return cmdType, b, nil
-		case api.SqlTypeInt32:
+		case api.SqlTypeDate, api.SqlTypeInt32:
 			b := make([]byte, 4)
 			binary.BigEndian.PutUint32(b, 0x80000000)
 			return cmdType, b, nil
-		case api.SqlTypeInt64:
+		case api.SqlTypeTime, api.SqlTypeInt64:
 			b := make([]byte, 8)
 			binary.BigEndian.PutUint64(b, 0x8000000000000000)
 			return cmdType, b, nil
@@ -154,6 +157,34 @@ func encodeBoundParam(p BoundParam) (int, []byte, error) {
 	}
 
 	switch p.sqlType {
+	case api.SqlTypeBoolean:
+		v, err := strconv.ParseBool(fmt.Sprint(p.value))
+		if err != nil {
+			return 0, nil, err
+		}
+		if v {
+			return cmdType, []byte{0, 1}, nil
+		}
+		return cmdType, []byte{0, 0}, nil
+	case api.SqlTypeDate:
+		v, err := time.Parse(time.DateOnly, fmt.Sprint(p.value))
+		if err != nil || v.Year() == 0 {
+			return 0, nil, fmt.Errorf("invalid DATE value")
+		}
+		days := (v.Unix() - civilEpoch.Unix()) / 86400
+		return cmdType, binary.BigEndian.AppendUint32(nil, uint32(days)), nil
+	case api.SqlTypeTime:
+		text := fmt.Sprint(p.value)
+		layout := time.TimeOnly
+		if len(text) == 5 {
+			layout = "15:04"
+		}
+		v, err := time.Parse(layout, text)
+		if err != nil || len(text) > 18 || strings.Contains(text, ",") {
+			return 0, nil, fmt.Errorf("invalid TIME value")
+		}
+		nanos := int64(v.Hour()*3600+v.Minute()*60+v.Second())*1e9 + int64(v.Nanosecond())
+		return cmdType, binary.BigEndian.AppendUint64(nil, uint64(nanos)), nil
 	case api.SqlTypeInt16:
 		v, err := toInt64(p.value)
 		if err != nil {

@@ -131,6 +131,8 @@ const (
 	cmdNulType          = (0x0006 << 2) | cmdFixFlag
 	cmdIpv4Type         = (0x0008 << 2) | cmdFixFlag
 	cmdIpv6Type         = (0x0009 << 2) | cmdFixFlag
+	cmdDateOnlyType     = 176
+	cmdTimeOnlyType     = 180
 	cmdBoolType         = (0x000a << 2) | cmdFixFlag
 	cmdCharType         = (0x000b << 2) | cmdVarFlag
 	cmdTextType         = (0x000c << 2) | cmdVarFlag
@@ -417,6 +419,12 @@ func sqlTypeToCmdType(sqlType api.SqlType) int {
 		return cmdInt64Type
 	case api.SqlTypeUInt64:
 		return cmdUInt64Type
+	case api.SqlTypeBoolean:
+		return cmdBoolType
+	case api.SqlTypeDate:
+		return cmdDateOnlyType
+	case api.SqlTypeTime:
+		return cmdTimeOnlyType
 	case api.SqlTypeDatetime:
 		return cmdDateType
 	case api.SqlTypeFloat:
@@ -460,7 +468,13 @@ func sqlTypeToCmdType(sqlType api.SqlType) int {
 
 func spinerTypeToSqlType(spinerType int) api.SqlType {
 	switch spinerType {
-	case cmdBoolType, cmdInt16Type:
+	case cmdBoolType:
+		return api.SqlTypeBoolean
+	case cmdDateOnlyType:
+		return api.SqlTypeDate
+	case cmdTimeOnlyType:
+		return api.SqlTypeTime
+	case cmdInt16Type:
 		return api.SqlTypeInt16
 	case cmdUInt16Type:
 		return api.SqlTypeUInt16
@@ -626,7 +640,9 @@ func computeColumnLength(spinerType int, precision int) int {
 		return 4
 	case cmdFlt64Type:
 		return 8
-	case cmdDateType:
+	case cmdDateOnlyType:
+		return 4
+	case cmdTimeOnlyType, cmdDateType:
 		return 8
 	case cmdIpv4Type:
 		return 5

@@ -32,6 +32,9 @@ const (
 	SqlTypeDoubleArray  SqlType = 23
 	SqlTypeDecimalArray SqlType = 24
 	SqlTypeVector       SqlType = 25
+	SqlTypeBoolean      SqlType = 26
+	SqlTypeDate         SqlType = 27
+	SqlTypeTime         SqlType = 28
 )
 
 func (st SqlType) String() string {
@@ -48,6 +51,12 @@ func (st SqlType) String() string {
 		return "INT64"
 	case SqlTypeUInt64:
 		return "UINT64"
+	case SqlTypeBoolean:
+		return "BOOLEAN"
+	case SqlTypeDate:
+		return "DATE"
+	case SqlTypeTime:
+		return "TIME"
 	case SqlTypeDatetime:
 		return "DATETIME"
 	case SqlTypeFloat:
@@ -161,6 +170,12 @@ func (st SqlType) ColumnType() ColumnType {
 		return ColumnTypeLong
 	case SqlTypeUInt64:
 		return ColumnTypeULong
+	case SqlTypeBoolean:
+		return ColumnTypeBool
+	case SqlTypeDate:
+		return ColumnTypeDate
+	case SqlTypeTime:
+		return ColumnTypeTime
 	case SqlTypeDatetime:
 		return ColumnTypeDatetime
 	case SqlTypeFloat:
@@ -210,6 +225,12 @@ func (st SqlType) DataType() DataType {
 		return DataTypeInt32
 	case SqlTypeInt64:
 		return DataTypeInt64
+	case SqlTypeBoolean:
+		return DataTypeBoolean
+	case SqlTypeDate:
+		return DataTypeString
+	case SqlTypeTime:
+		return DataTypeString
 	case SqlTypeDatetime:
 		return DataTypeDatetime
 	case SqlTypeFloat:

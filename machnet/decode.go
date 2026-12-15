@@ -242,6 +242,25 @@ func decodeVariableField(col ColumnMeta, field []byte) (any, error) {
 
 func decodeFixedField(col ColumnMeta, field []byte) any {
 	switch col.spinerType {
+	case cmdDateOnlyType:
+		if len(field) < 4 {
+			return nil
+		}
+		days := int32(binary.BigEndian.Uint32(field))
+		if days == intNull {
+			return nil
+		}
+		return civilEpoch.AddDate(0, 0, int(days)).Format(time.DateOnly)
+	case cmdTimeOnlyType:
+		if len(field) < 8 {
+			return nil
+		}
+		nanos := int64(binary.BigEndian.Uint64(field))
+		if nanos == longNull {
+			return nil
+		}
+		scale := min(max(col.scale, 0), 9)
+		return civilEpoch.Add(time.Duration(nanos)).Format("15:04:05.000000000")[:8+scale+min(scale, 1)]
 	case cmdBoolType, cmdInt16Type:
 		if len(field) < 2 {
 			return nil
@@ -249,6 +268,9 @@ func decodeFixedField(col ColumnMeta, field []byte) any {
 		v := int16(binary.BigEndian.Uint16(field))
 		if v == shortNull {
 			return nil
+		}
+		if col.spinerType == cmdBoolType {
+			return v != 0
 		}
 		return v
 	case cmdUInt16Type:

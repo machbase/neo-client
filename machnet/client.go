@@ -623,6 +623,11 @@ func (c *NativeConn) supportsV403() bool {
 	return protocolVersion() >= cmiV403MetadataVersion && c.serverVersion >= cmiV403MetadataVersion
 }
 
+func (c *NativeConn) supportsCivilTypes() bool {
+	const version uint64 = (4 << 48) | 5
+	return protocolVersion() >= version && c.serverVersion >= version
+}
+
 func (c *NativeConn) supportsGeneratedRowID() bool {
 	return protocolVersion() >= cmiGeneratedRowIDVersion && c.serverVersion >= cmiGeneratedRowIDVersion
 }
@@ -636,14 +641,14 @@ func (c *NativeConn) supportsVector() bool {
 }
 
 func parseStmtResponse(body []byte, sql string, fallbackCols []ColumnMeta) (*StmtExecResult, error) {
-	return parseStmtResponseVersion(body, sql, fallbackCols, true, false, false)
+	return parseStmtResponseVersion(body, sql, fallbackCols, true, false, false, false)
 }
 
 func parseStmtResponseWithStmtTypeFallback(body []byte, sql string, fallbackCols []ColumnMeta, useStmtTypeFallback bool) (*StmtExecResult, error) {
-	return parseStmtResponseVersion(body, sql, fallbackCols, useStmtTypeFallback, false, false)
+	return parseStmtResponseVersion(body, sql, fallbackCols, useStmtTypeFallback, false, false, false)
 }
 
-func parseStmtResponseVersion(body []byte, sql string, fallbackCols []ColumnMeta, useStmtTypeFallback, v403, generatedRowID bool) (*StmtExecResult, error) {
+func parseStmtResponseVersion(body []byte, sql string, fallbackCols []ColumnMeta, useStmtTypeFallback, v403, generatedRowID, civilTypes bool) (*StmtExecResult, error) {
 	units, err := collectUnits(body)
 	if err != nil {
 		return nil, err
@@ -708,6 +713,15 @@ func parseStmtResponseVersion(body []byte, sql string, fallbackCols []ColumnMeta
 	}
 
 	ret.columns = buildColumns(units, v403)
+	// Before 4.0.5 a BOOL expression was returned as SHORT, including its metadata.
+	if !civilTypes {
+		for i := range ret.columns {
+			if ret.columns[i].spinerType == cmdBoolType {
+				ret.columns[i].spinerType = cmdInt16Type
+				ret.columns[i].sqlType = api.SqlTypeInt16
+			}
+		}
+	}
 	if len(ret.columns) == 0 && len(fallbackCols) > 0 {
 		ret.columns = append([]ColumnMeta(nil), fallbackCols...)
 	}
@@ -819,7 +833,7 @@ func (c *NativeConn) execDirect(ctx context.Context, stmtID uint32, sql string) 
 	if err != nil {
 		return nil, err
 	}
-	ret, err := parseStmtResponseVersion(body, sql, nil, true, c.supportsV403(), c.supportsGeneratedRowID())
+	ret, err := parseStmtResponseVersion(body, sql, nil, true, c.supportsV403(), c.supportsGeneratedRowID(), c.supportsCivilTypes())
 	if err != nil {
 		return nil, queryError(ctx, err)
 	}
@@ -840,7 +854,7 @@ func (c *NativeConn) prepare(ctx context.Context, stmtID uint32, sql string) (*S
 	if err != nil {
 		return nil, err
 	}
-	ret, err := parseStmtResponseVersion(body, sql, nil, true, c.supportsV403(), c.supportsGeneratedRowID())
+	ret, err := parseStmtResponseVersion(body, sql, nil, true, c.supportsV403(), c.supportsGeneratedRowID(), c.supportsCivilTypes())
 	if err != nil {
 		return nil, queryError(ctx, err)
 	}
@@ -872,7 +886,7 @@ func (c *NativeConn) executePrepared(ctx context.Context, stmtID uint32, sql str
 	if err != nil {
 		return nil, err
 	}
-	ret, err := parseStmtResponseVersion(body, sql, preparedCols, false, c.supportsV403(), c.supportsGeneratedRowID())
+	ret, err := parseStmtResponseVersion(body, sql, preparedCols, false, c.supportsV403(), c.supportsGeneratedRowID(), c.supportsCivilTypes())
 	if err != nil {
 		return nil, queryError(ctx, err)
 	}
@@ -939,7 +953,7 @@ func (c *NativeConn) appendOpen(stmtID uint32, table string, targets []string, e
 	if err != nil {
 		return nil, err
 	}
-	ret, err := parseStmtResponseVersion(body, "APPEND "+table, nil, true, c.supportsV403(), false)
+	ret, err := parseStmtResponseVersion(body, "APPEND "+table, nil, true, c.supportsV403(), false, c.supportsCivilTypes())
 	if err != nil {
 		return nil, err
 	}
