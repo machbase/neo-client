@@ -623,7 +623,7 @@ func (c *NativeConn) supportsV403() bool {
 	return protocolVersion() >= cmiV403MetadataVersion && c.serverVersion >= cmiV403MetadataVersion
 }
 
-func (c *NativeConn) supportsCivilTypes() bool {
+func (c *NativeConn) supportsV405() bool {
 	const version uint64 = (4 << 48) | 5
 	return protocolVersion() >= version && c.serverVersion >= version
 }
@@ -833,7 +833,7 @@ func (c *NativeConn) execDirect(ctx context.Context, stmtID uint32, sql string) 
 	if err != nil {
 		return nil, err
 	}
-	ret, err := parseStmtResponseVersion(body, sql, nil, true, c.supportsV403(), c.supportsGeneratedRowID(), c.supportsCivilTypes())
+	ret, err := parseStmtResponseVersion(body, sql, nil, true, c.supportsV403(), c.supportsGeneratedRowID(), c.supportsV405())
 	if err != nil {
 		return nil, queryError(ctx, err)
 	}
@@ -854,7 +854,7 @@ func (c *NativeConn) prepare(ctx context.Context, stmtID uint32, sql string) (*S
 	if err != nil {
 		return nil, err
 	}
-	ret, err := parseStmtResponseVersion(body, sql, nil, true, c.supportsV403(), c.supportsGeneratedRowID(), c.supportsCivilTypes())
+	ret, err := parseStmtResponseVersion(body, sql, nil, true, c.supportsV403(), c.supportsGeneratedRowID(), c.supportsV405())
 	if err != nil {
 		return nil, queryError(ctx, err)
 	}
@@ -870,7 +870,7 @@ func (c *NativeConn) executePrepared(ctx context.Context, stmtID uint32, sql str
 	w.addSInt64(cmiFRowsID, c.fetchRows)
 	if len(params) > 0 {
 		v403 := c.supportsV403()
-		p, err := encodeParams(params, v403)
+		p, err := encodeParamsVersion(params, v403, c.supportsV405())
 		if err != nil {
 			return nil, err
 		}
@@ -886,7 +886,7 @@ func (c *NativeConn) executePrepared(ctx context.Context, stmtID uint32, sql str
 	if err != nil {
 		return nil, err
 	}
-	ret, err := parseStmtResponseVersion(body, sql, preparedCols, false, c.supportsV403(), c.supportsGeneratedRowID(), c.supportsCivilTypes())
+	ret, err := parseStmtResponseVersion(body, sql, preparedCols, false, c.supportsV403(), c.supportsGeneratedRowID(), c.supportsV405())
 	if err != nil {
 		return nil, queryError(ctx, err)
 	}
@@ -953,7 +953,7 @@ func (c *NativeConn) appendOpen(stmtID uint32, table string, targets []string, e
 	if err != nil {
 		return nil, err
 	}
-	ret, err := parseStmtResponseVersion(body, "APPEND "+table, nil, true, c.supportsV403(), false, c.supportsCivilTypes())
+	ret, err := parseStmtResponseVersion(body, "APPEND "+table, nil, true, c.supportsV403(), false, c.supportsV405())
 	if err != nil {
 		return nil, err
 	}

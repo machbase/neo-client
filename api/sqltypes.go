@@ -35,10 +35,14 @@ const (
 	SqlTypeBoolean      SqlType = 26
 	SqlTypeDate         SqlType = 27
 	SqlTypeTime         SqlType = 28
+	// SqlTypeUnknown is a parameter or result whose type is determined at execute time.
+	SqlTypeUnknown SqlType = 29
 )
 
 func (st SqlType) String() string {
 	switch st {
+	case SqlTypeUnknown:
+		return "UNKNOWN"
 	case SqlTypeInt16:
 		return "INT16"
 	case SqlTypeUInt16:

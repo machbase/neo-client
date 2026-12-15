@@ -121,6 +121,7 @@ const (
 	cmdVarFlag  = 0x0001
 	cmdTimeFlag = 0x0002
 
+	cmdUnknownType      = 184
 	cmdVarcharType      = (0x0001 << 2) | cmdVarFlag
 	cmdDateType         = (0x0001 << 2) | cmdTimeFlag
 	cmdInt16Type        = (0x0001 << 2) | cmdFixFlag
@@ -468,6 +469,8 @@ func sqlTypeToCmdType(sqlType api.SqlType) int {
 
 func spinerTypeToSqlType(spinerType int) api.SqlType {
 	switch spinerType {
+	case cmdUnknownType:
+		return api.SqlTypeUnknown
 	case cmdBoolType:
 		return api.SqlTypeBoolean
 	case cmdDateOnlyType:

@@ -12,6 +12,8 @@ import (
 	"github.com/machbase/neo-client/v2/api"
 )
 
+const bindTypedNull = 0x80
+
 type BoundParam struct {
 	sqlType          api.SqlType
 	value            any
@@ -22,6 +24,10 @@ type BoundParam struct {
 }
 
 func encodeParams(params []BoundParam, v403 bool) ([]byte, error) {
+	return encodeParamsVersion(params, v403, false)
+}
+
+func encodeParamsVersion(params []BoundParam, v403, v405 bool) ([]byte, error) {
 	if len(params) == 0 {
 		return nil, nil
 	}
@@ -62,8 +68,24 @@ func encodeParams(params []BoundParam, v403 bool) ([]byte, error) {
 			pos = 1
 		}
 		entry[pos] = sqlParamInput
+		capacity := len(data)
+		if v405 {
+			switch {
+			case p.sqlType == api.SqlTypeUnknown:
+				if !p.isNull && p.value != nil {
+					return nil, fmt.Errorf("bind %d: non-null value needs a type", idx+1)
+				}
+				typ, data, capacity = cmdNulType, nil, 0
+			case p.isNull || p.value == nil:
+				// Typed NULL is represented by a flag, not a value sentinel.
+				entry[pos] |= bindTypedNull
+				data, capacity = nil, 0
+			case len(data) == 0 && (typ == cmdVarcharType || typ == cmdBinaryType):
+				capacity = 1
+			}
+		}
 		entry[pos+1] = byte(typ)
-		binary.BigEndian.PutUint32(entry[pos+2:pos+6], uint32(len(data)))
+		binary.BigEndian.PutUint32(entry[pos+2:pos+6], uint32(capacity))
 		binary.BigEndian.PutUint32(entry[pos+6:pos+10], uint32(len(data)))
 		buf = append(buf, entry...)
 		offset += len(entry)

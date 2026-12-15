@@ -528,7 +528,7 @@ func TestBooleanResponseVersion(t *testing.T) {
 	body := w.finalize()[0][packetHeaderSize:]
 	for _, v := range []uint64{4, 5} {
 		c := &NativeConn{serverVersion: (4 << 48) | v}
-		res, err := parseStmtResponseVersion(body, "SELECT", nil, true, true, true, c.supportsCivilTypes())
+		res, err := parseStmtResponseVersion(body, "SELECT", nil, true, true, true, c.supportsV405())
 		if err != nil {
 			t.Fatal(err)
 		}
