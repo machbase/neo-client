@@ -243,6 +243,7 @@ for _, rec := range records {
 
 Key points:
 
+- After `Connect`, `appender.Columns()` exposes `PrimaryKey`, `Nullable`, `Nullability` and `AutoIncrement` for each column. A TAG name is a logical key and can repeat across measurements. `Flag` keeps the original server bits. Native 4.0.5 connections use the explicit catalog attributes and older servers use the flag-based interpretation.
 - **Column selection**: the column list passed to `Connect` (or `WithInputColumns`) defines exactly which columns each `Append` call provides, in order. Columns of the table that are not listed are written as NULL. If the table above had additional columns beyond `NAME`, `TIME`, `VALUE`, they would all receive NULL.
 - **Omitting the column list** (e.g. `appender.Connect(ctx, dsn, "EXAMPLE")`) means the appender targets **every** column of the table: each `Append` call must then supply a value for every column — `nil` included — or it fails with a value-count error.
 - `Append` buffers rows; call `Flush()` to force a send, or rely on `Close()` to flush and report per-session success/fail counts.
@@ -538,3 +539,16 @@ go run ./_example/scanbytag.go -s 127.0.0.1:5656 -u sys -p manager
 - [_example/scanbytag.go struct tag scan and named parameters](./_example/scanbytag.go)
 - [_example/v870.go v8.7.x example](./_example/v870.go)
 - [Machbase 8.7.0 Changes](./docs/machbase-870-upgrade.md)
+
+## Canceling a running query
+
+Check `conn.SupportsCancel()` on the connected machnet handle. From another
+goroutine, call `conn.Cancel(ctx)` or `stmt.Cancel(ctx)` with a live context.
+A separate connection sends the request to the same server. Wait for the
+original execution to finish before reusing the statement. A query that already
+finished may succeed. An interrupted query returns Machbase error 3027.
+
+Older servers can still execute SQL. Explicit cancellation returns
+`machnet.ErrCancelNotSupported` there, and canceling a query context may close
+the original connection. The driver never logs in a second time to cancel.
+Configure routing so the cancellation reaches the same broker.

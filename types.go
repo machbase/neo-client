@@ -24,6 +24,7 @@ type Column struct {
 	Nullable         bool            `json:"nullable,omitempty"` // is column nullable
 	Nullability      api.Nullability `json:"nullability,omitempty"`
 	PrimaryKey       bool            `json:"primary_key,omitempty"`
+	AutoIncrement    bool            `json:"auto_increment,omitempty"`
 	ElementType      api.SqlType     `json:"element_type,omitempty"`
 	ElementPrecision int             `json:"element_precision,omitempty"`
 	Scale            int             `json:"scale,omitempty"`

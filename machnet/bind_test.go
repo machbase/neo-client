@@ -34,3 +34,71 @@ func TestEncodeBoundParamNullIntegerSentinels(t *testing.T) {
 		})
 	}
 }
+
+func TestCivilRoundTrip(t *testing.T) {
+	for _, tc := range []struct {
+		typ   api.SqlType
+		value any
+	}{
+		{api.SqlTypeBoolean, false}, {api.SqlTypeBoolean, true},
+		{api.SqlTypeDate, "0001-01-01"}, {api.SqlTypeDate, "2000-01-01"}, {api.SqlTypeDate, "9999-12-31"},
+		{api.SqlTypeLocalTimestamp, "0001-01-01 00:00:00.000000000"},
+		{api.SqlTypeLocalTimestamp, "9999-12-31 23:59:59.999999999"},
+		{api.SqlTypeLocalTimestamp, "2024-02-29 00:00:00.000000001"},
+		{api.SqlTypeTime, "00:00:00.000000000"}, {api.SqlTypeTime, "23:59:59.999999999"},
+	} {
+		for _, value := range []any{nil, tc.value} {
+			typ, data, err := encodeBoundParam(BoundParam{sqlType: tc.typ, value: value, isNull: value == nil})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := decodeFixedField(ColumnMeta{spinerType: typ, scale: 9}, data); got != value {
+				t.Errorf("type %d: got %v, want %v", typ, got, value)
+			}
+		}
+	}
+}
+
+func TestBooleanIntegerInput(t *testing.T) {
+	for _, value := range []any{0, 1, int8(0), uint8(1), int16(0), uint16(1), int32(0), uint32(1), int64(0), uint64(1), 2, -1, uint64(1) << 63, float32(0), float64(1), 1.5} {
+		b, err := toAppendBool(value)
+		_, data, bindErr := encodeBoundParam(BoundParam{sqlType: api.SqlTypeBoolean, value: value})
+		switch value {
+		case 0, int8(0), int16(0), int32(0), int64(0):
+			if err != nil || bindErr != nil || b || !bytes.Equal(data, []byte{0, 0}) {
+				t.Errorf("false input %T %v", value, value)
+			}
+		case 1, uint8(1), uint16(1), uint32(1), uint64(1):
+			if err != nil || bindErr != nil || !b || !bytes.Equal(data, []byte{0, 1}) {
+				t.Errorf("true input %T %v", value, value)
+			}
+		default:
+			if err == nil || bindErr == nil {
+				t.Errorf("accepted %T %v", value, value)
+			}
+		}
+	}
+}
+
+func TestLocalTimestampAppend(t *testing.T) {
+	col := ColumnMeta{spinerType: cmdLocalTimestampType, scale: 9}
+	for _, endian := range []uint32{0, 1} {
+		data, err := encodeAppendColumnValue(col, "0001-01-01T00:00:00.000000001", endian)
+		if err != nil || !bytes.Equal(data, []byte{0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1}) {
+			t.Fatalf("data=%x err=%v", data, err)
+		}
+	}
+	for _, bad := range []string{"0000-01-01 00:00:00", "2001-02-29 00:00:00", "2024-01-01 00:00:00Z", "2024-01-01 00:00:00+09:00", "2024-01-01 00:00:00.1234567890"} {
+		if _, err := encodeAppendColumnValue(col, bad, 0); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
+func TestLegacyLocalTimestamp(t *testing.T) {
+	const text = "2024-02-29 12:34:56.123456789"
+	data, err := encodeParamsVersion([]BoundParam{{sqlType: api.SqlTypeLocalTimestamp, value: text}}, true, false)
+	if err != nil || len(data) < 16 || data[7] != cmdVarcharType || !bytes.HasPrefix(data[16:], []byte(text)) {
+		t.Fatalf("legacy bind=%x err=%v", data, err)
+	}
+}

@@ -12,6 +12,8 @@ import (
 	"github.com/machbase/neo-client/v2/api"
 )
 
+const bindTypedNull = 0x80
+
 type BoundParam struct {
 	sqlType          api.SqlType
 	value            any
@@ -22,6 +24,10 @@ type BoundParam struct {
 }
 
 func encodeParams(params []BoundParam, v403 bool) ([]byte, error) {
+	return encodeParamsVersion(params, v403, false)
+}
+
+func encodeParamsVersion(params []BoundParam, v403, v405 bool) ([]byte, error) {
 	if len(params) == 0 {
 		return nil, nil
 	}
@@ -48,6 +54,13 @@ func encodeParams(params []BoundParam, v403 bool) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("bind %d: %w", idx, err)
 		}
+		// A 4.0.4 peer only understands the ISO string representation.
+		if !v405 && p.sqlType == api.SqlTypeLocalTimestamp {
+			typ, data = cmdVarcharType, nil
+			if !p.isNull && p.value != nil {
+				data = []byte(fmt.Sprint(p.value))
+			}
+		}
 		entryLen := 11
 		if v403 {
 			entryLen = 12
@@ -62,8 +75,24 @@ func encodeParams(params []BoundParam, v403 bool) ([]byte, error) {
 			pos = 1
 		}
 		entry[pos] = sqlParamInput
+		capacity := len(data)
+		if v405 {
+			switch {
+			case p.sqlType == api.SqlTypeUnknown:
+				if !p.isNull && p.value != nil {
+					return nil, fmt.Errorf("bind %d: non-null value needs a type", idx+1)
+				}
+				typ, data, capacity = cmdNulType, nil, 0
+			case p.isNull || p.value == nil:
+				// Typed NULL is represented by a flag, not a value sentinel.
+				entry[pos] |= bindTypedNull
+				data, capacity = nil, 0
+			case len(data) == 0 && (typ == cmdVarcharType || typ == cmdBinaryType):
+				capacity = 1
+			}
+		}
 		entry[pos+1] = byte(typ)
-		binary.BigEndian.PutUint32(entry[pos+2:pos+6], uint32(len(data)))
+		binary.BigEndian.PutUint32(entry[pos+2:pos+6], uint32(capacity))
 		binary.BigEndian.PutUint32(entry[pos+6:pos+10], uint32(len(data)))
 		buf = append(buf, entry...)
 		offset += len(entry)
@@ -77,19 +106,24 @@ func encodeParams(params []BoundParam, v403 bool) ([]byte, error) {
 	return buf, nil
 }
 
+// Civil fields use days since 2000 and nanoseconds since midnight, independent of the session zone.
+var civilEpoch = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+
 func encodeBoundParam(p BoundParam) (int, []byte, error) {
 	cmdType := sqlTypeToCmdType(p.sqlType)
 	if p.isNull || p.value == nil {
 		switch p.sqlType {
-		case api.SqlTypeInt16:
+		case api.SqlTypeBoolean, api.SqlTypeInt16:
 			b := make([]byte, 2)
 			binary.BigEndian.PutUint16(b, 0x8000)
 			return cmdType, b, nil
-		case api.SqlTypeInt32:
+		case api.SqlTypeDate, api.SqlTypeInt32:
 			b := make([]byte, 4)
 			binary.BigEndian.PutUint32(b, 0x80000000)
 			return cmdType, b, nil
-		case api.SqlTypeInt64:
+		case api.SqlTypeLocalTimestamp:
+			return cmdType, make([]byte, 12), nil
+		case api.SqlTypeTime, api.SqlTypeInt64:
 			b := make([]byte, 8)
 			binary.BigEndian.PutUint64(b, 0x8000000000000000)
 			return cmdType, b, nil
@@ -154,6 +188,53 @@ func encodeBoundParam(p BoundParam) (int, []byte, error) {
 	}
 
 	switch p.sqlType {
+	case api.SqlTypeBoolean:
+		var v bool
+		var err error
+		if text, ok := p.value.(string); ok {
+			v, err = strconv.ParseBool(text)
+		} else {
+			v, err = toAppendBool(p.value)
+		}
+		if err != nil {
+			return 0, nil, err
+		}
+		if v {
+			return cmdType, []byte{0, 1}, nil
+		}
+		return cmdType, []byte{0, 0}, nil
+	case api.SqlTypeDate:
+		v, err := time.Parse(time.DateOnly, fmt.Sprint(p.value))
+		if err != nil || v.Year() == 0 {
+			return 0, nil, fmt.Errorf("invalid DATE value")
+		}
+		days := (v.Unix() - civilEpoch.Unix()) / 86400
+		return cmdType, binary.BigEndian.AppendUint32(nil, uint32(days)), nil
+	case api.SqlTypeLocalTimestamp:
+		text := fmt.Sprint(p.value)
+		if len(text) < 19 || len(text) > 29 || text[13] != ':' || text[16] != ':' || strings.Contains(text, ",") || (text[10] != 'T' && text[10] != ' ') {
+			return 0, nil, fmt.Errorf("invalid TIMESTAMP WITHOUT TIME ZONE value")
+		}
+		v, err := time.Parse(time.DateTime, text[:10]+" "+text[11:])
+		if err != nil || v.Year() == 0 {
+			return 0, nil, fmt.Errorf("invalid TIMESTAMP WITHOUT TIME ZONE value")
+		}
+		midnight := v.Truncate(24 * time.Hour)
+		ordinal := (midnight.Unix()-time.Time{}.Unix())/86400 + 1
+		data := binary.BigEndian.AppendUint32(nil, uint32(ordinal))
+		return cmdType, binary.BigEndian.AppendUint64(data, uint64(v.Sub(midnight))), nil
+	case api.SqlTypeTime:
+		text := fmt.Sprint(p.value)
+		layout := time.TimeOnly
+		if len(text) == 5 {
+			layout = "15:04"
+		}
+		v, err := time.Parse(layout, text)
+		if err != nil || len(text) > 18 || strings.Contains(text, ",") {
+			return 0, nil, fmt.Errorf("invalid TIME value")
+		}
+		nanos := int64(v.Hour()*3600+v.Minute()*60+v.Second())*1e9 + int64(v.Nanosecond())
+		return cmdType, binary.BigEndian.AppendUint64(nil, uint64(nanos)), nil
 	case api.SqlTypeInt16:
 		v, err := toInt64(p.value)
 		if err != nil {
