@@ -7,35 +7,43 @@ import (
 type SqlType int
 
 const (
-	SqlTypeString       SqlType = 1
-	SqlTypeDatetime     SqlType = 2
-	SqlTypeFloat        SqlType = 3
-	SqlTypeDouble       SqlType = 4
-	SqlTypeIPv4         SqlType = 5
-	SqlTypeIPv6         SqlType = 6
-	SqlTypeBinary       SqlType = 7
-	SqlTypeInt16        SqlType = 8
-	SqlTypeInt32        SqlType = 9
-	SqlTypeInt64        SqlType = 10
-	SqlTypeUInt16       SqlType = 11
-	SqlTypeUInt32       SqlType = 12
-	SqlTypeUInt64       SqlType = 13
-	SqlTypeJSON         SqlType = 14
-	SqlTypeDecimal      SqlType = 15
-	SqlTypeInt16Array   SqlType = 16
-	SqlTypeUInt16Array  SqlType = 17
-	SqlTypeInt32Array   SqlType = 18
-	SqlTypeUInt32Array  SqlType = 19
-	SqlTypeInt64Array   SqlType = 20
-	SqlTypeUInt64Array  SqlType = 21
-	SqlTypeFloatArray   SqlType = 22
-	SqlTypeDoubleArray  SqlType = 23
-	SqlTypeDecimalArray SqlType = 24
-	SqlTypeVector       SqlType = 25
+	SqlTypeString         SqlType = 1
+	SqlTypeDatetime       SqlType = 2
+	SqlTypeFloat          SqlType = 3
+	SqlTypeDouble         SqlType = 4
+	SqlTypeIPv4           SqlType = 5
+	SqlTypeIPv6           SqlType = 6
+	SqlTypeBinary         SqlType = 7
+	SqlTypeInt16          SqlType = 8
+	SqlTypeInt32          SqlType = 9
+	SqlTypeInt64          SqlType = 10
+	SqlTypeUInt16         SqlType = 11
+	SqlTypeUInt32         SqlType = 12
+	SqlTypeUInt64         SqlType = 13
+	SqlTypeJSON           SqlType = 14
+	SqlTypeDecimal        SqlType = 15
+	SqlTypeInt16Array     SqlType = 16
+	SqlTypeUInt16Array    SqlType = 17
+	SqlTypeInt32Array     SqlType = 18
+	SqlTypeUInt32Array    SqlType = 19
+	SqlTypeInt64Array     SqlType = 20
+	SqlTypeUInt64Array    SqlType = 21
+	SqlTypeFloatArray     SqlType = 22
+	SqlTypeDoubleArray    SqlType = 23
+	SqlTypeDecimalArray   SqlType = 24
+	SqlTypeVector         SqlType = 25
+	SqlTypeBoolean        SqlType = 26
+	SqlTypeDate           SqlType = 27
+	SqlTypeTime           SqlType = 28
+	SqlTypeLocalTimestamp SqlType = 30
+	// SqlTypeUnknown is a parameter or result whose type is determined at execute time.
+	SqlTypeUnknown SqlType = 29
 )
 
 func (st SqlType) String() string {
 	switch st {
+	case SqlTypeUnknown:
+		return "UNKNOWN"
 	case SqlTypeInt16:
 		return "INT16"
 	case SqlTypeUInt16:
@@ -48,6 +56,14 @@ func (st SqlType) String() string {
 		return "INT64"
 	case SqlTypeUInt64:
 		return "UINT64"
+	case SqlTypeBoolean:
+		return "BOOLEAN"
+	case SqlTypeDate:
+		return "DATE"
+	case SqlTypeTime:
+		return "TIME"
+	case SqlTypeLocalTimestamp:
+		return "TIMESTAMP WITHOUT TIME ZONE"
 	case SqlTypeDatetime:
 		return "DATETIME"
 	case SqlTypeFloat:
@@ -161,6 +177,14 @@ func (st SqlType) ColumnType() ColumnType {
 		return ColumnTypeLong
 	case SqlTypeUInt64:
 		return ColumnTypeULong
+	case SqlTypeBoolean:
+		return ColumnTypeBool
+	case SqlTypeDate:
+		return ColumnTypeDate
+	case SqlTypeTime:
+		return ColumnTypeTime
+	case SqlTypeLocalTimestamp:
+		return ColumnTypeLocalTimestamp
 	case SqlTypeDatetime:
 		return ColumnTypeDatetime
 	case SqlTypeFloat:
@@ -210,6 +234,14 @@ func (st SqlType) DataType() DataType {
 		return DataTypeInt32
 	case SqlTypeInt64:
 		return DataTypeInt64
+	case SqlTypeBoolean:
+		return DataTypeBoolean
+	case SqlTypeDate:
+		return DataTypeString
+	case SqlTypeTime:
+		return DataTypeString
+	case SqlTypeLocalTimestamp:
+		return DataTypeString
 	case SqlTypeDatetime:
 		return DataTypeDatetime
 	case SqlTypeFloat:

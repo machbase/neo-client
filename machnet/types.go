@@ -19,6 +19,7 @@ const (
 const cmiV403MetadataVersion uint64 = (4 << 48) | 3
 const cmiGeneratedRowIDVersion uint64 = (4 << 48) | 3
 const cmiArrayVersion uint64 = (4 << 48) | 4
+const cmiCatalogAttributesVersion uint64 = (4 << 48) | 5
 const cmiVectorVersion uint64 = (4 << 48) | 5
 
 const (
@@ -120,38 +121,42 @@ const (
 	cmdVarFlag  = 0x0001
 	cmdTimeFlag = 0x0002
 
-	cmdVarcharType      = (0x0001 << 2) | cmdVarFlag
-	cmdDateType         = (0x0001 << 2) | cmdTimeFlag
-	cmdInt16Type        = (0x0001 << 2) | cmdFixFlag
-	cmdInt32Type        = (0x0002 << 2) | cmdFixFlag
-	cmdInt64Type        = (0x0003 << 2) | cmdFixFlag
-	cmdFlt32Type        = (0x0004 << 2) | cmdFixFlag
-	cmdFlt64Type        = (0x0005 << 2) | cmdFixFlag
-	cmdNulType          = (0x0006 << 2) | cmdFixFlag
-	cmdIpv4Type         = (0x0008 << 2) | cmdFixFlag
-	cmdIpv6Type         = (0x0009 << 2) | cmdFixFlag
-	cmdBoolType         = (0x000a << 2) | cmdFixFlag
-	cmdCharType         = (0x000b << 2) | cmdVarFlag
-	cmdTextType         = (0x000c << 2) | cmdVarFlag
-	cmdClobType         = (0x000d << 2) | cmdVarFlag
-	cmdBlobType         = (0x000e << 2) | cmdVarFlag
-	cmdJSONType         = (0x000f << 2) | cmdVarFlag
-	cmdBinaryType       = (0x0018 << 2) | cmdVarFlag
-	cmdIPNetType        = (0x0019 << 2) | cmdVarFlag
-	cmdUInt16Type       = (0x001a << 2) | cmdFixFlag
-	cmdUInt32Type       = (0x001b << 2) | cmdFixFlag
-	cmdUInt64Type       = (0x001c << 2) | cmdFixFlag
-	cmdDecimalType      = (0x0021 << 2) | cmdFixFlag
-	cmdInt16ArrayType   = (0x0022 << 2) | cmdVarFlag
-	cmdUInt16ArrayType  = (0x0023 << 2) | cmdVarFlag
-	cmdInt32ArrayType   = (0x0024 << 2) | cmdVarFlag
-	cmdUInt32ArrayType  = (0x0025 << 2) | cmdVarFlag
-	cmdInt64ArrayType   = (0x0026 << 2) | cmdVarFlag
-	cmdUInt64ArrayType  = (0x0027 << 2) | cmdVarFlag
-	cmdFlt32ArrayType   = (0x0028 << 2) | cmdVarFlag
-	cmdFlt64ArrayType   = (0x0029 << 2) | cmdVarFlag
-	cmdDecimalArrayType = (0x002a << 2) | cmdVarFlag
-	cmdVectorType       = (0x002b << 2) | cmdVarFlag
+	cmdUnknownType        = 184
+	cmdVarcharType        = (0x0001 << 2) | cmdVarFlag
+	cmdDateType           = (0x0001 << 2) | cmdTimeFlag
+	cmdInt16Type          = (0x0001 << 2) | cmdFixFlag
+	cmdInt32Type          = (0x0002 << 2) | cmdFixFlag
+	cmdInt64Type          = (0x0003 << 2) | cmdFixFlag
+	cmdFlt32Type          = (0x0004 << 2) | cmdFixFlag
+	cmdFlt64Type          = (0x0005 << 2) | cmdFixFlag
+	cmdNulType            = (0x0006 << 2) | cmdFixFlag
+	cmdIpv4Type           = (0x0008 << 2) | cmdFixFlag
+	cmdIpv6Type           = (0x0009 << 2) | cmdFixFlag
+	cmdDateOnlyType       = 176
+	cmdTimeOnlyType       = 180
+	cmdLocalTimestampType = 188
+	cmdBoolType           = (0x000a << 2) | cmdFixFlag
+	cmdCharType           = (0x000b << 2) | cmdVarFlag
+	cmdTextType           = (0x000c << 2) | cmdVarFlag
+	cmdClobType           = (0x000d << 2) | cmdVarFlag
+	cmdBlobType           = (0x000e << 2) | cmdVarFlag
+	cmdJSONType           = (0x000f << 2) | cmdVarFlag
+	cmdBinaryType         = (0x0018 << 2) | cmdVarFlag
+	cmdIPNetType          = (0x0019 << 2) | cmdVarFlag
+	cmdUInt16Type         = (0x001a << 2) | cmdFixFlag
+	cmdUInt32Type         = (0x001b << 2) | cmdFixFlag
+	cmdUInt64Type         = (0x001c << 2) | cmdFixFlag
+	cmdDecimalType        = (0x0021 << 2) | cmdFixFlag
+	cmdInt16ArrayType     = (0x0022 << 2) | cmdVarFlag
+	cmdUInt16ArrayType    = (0x0023 << 2) | cmdVarFlag
+	cmdInt32ArrayType     = (0x0024 << 2) | cmdVarFlag
+	cmdUInt32ArrayType    = (0x0025 << 2) | cmdVarFlag
+	cmdInt64ArrayType     = (0x0026 << 2) | cmdVarFlag
+	cmdUInt64ArrayType    = (0x0027 << 2) | cmdVarFlag
+	cmdFlt32ArrayType     = (0x0028 << 2) | cmdVarFlag
+	cmdFlt64ArrayType     = (0x0029 << 2) | cmdVarFlag
+	cmdDecimalArrayType   = (0x002a << 2) | cmdVarFlag
+	cmdVectorType         = (0x002b << 2) | cmdVarFlag
 )
 
 const (
@@ -416,6 +421,14 @@ func sqlTypeToCmdType(sqlType api.SqlType) int {
 		return cmdInt64Type
 	case api.SqlTypeUInt64:
 		return cmdUInt64Type
+	case api.SqlTypeBoolean:
+		return cmdBoolType
+	case api.SqlTypeDate:
+		return cmdDateOnlyType
+	case api.SqlTypeTime:
+		return cmdTimeOnlyType
+	case api.SqlTypeLocalTimestamp:
+		return cmdLocalTimestampType
 	case api.SqlTypeDatetime:
 		return cmdDateType
 	case api.SqlTypeFloat:
@@ -459,7 +472,17 @@ func sqlTypeToCmdType(sqlType api.SqlType) int {
 
 func spinerTypeToSqlType(spinerType int) api.SqlType {
 	switch spinerType {
-	case cmdBoolType, cmdInt16Type:
+	case cmdUnknownType:
+		return api.SqlTypeUnknown
+	case cmdBoolType:
+		return api.SqlTypeBoolean
+	case cmdDateOnlyType:
+		return api.SqlTypeDate
+	case cmdTimeOnlyType:
+		return api.SqlTypeTime
+	case cmdLocalTimestampType:
+		return api.SqlTypeLocalTimestamp
+	case cmdInt16Type:
 		return api.SqlTypeInt16
 	case cmdUInt16Type:
 		return api.SqlTypeUInt16
@@ -625,7 +648,11 @@ func computeColumnLength(spinerType int, precision int) int {
 		return 4
 	case cmdFlt64Type:
 		return 8
-	case cmdDateType:
+	case cmdDateOnlyType:
+		return 4
+	case cmdLocalTimestampType:
+		return 12
+	case cmdTimeOnlyType, cmdDateType:
 		return 8
 	case cmdIpv4Type:
 		return 5

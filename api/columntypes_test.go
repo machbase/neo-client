@@ -43,3 +43,16 @@ func TestTransactionAutoIncrementFlagCombination(t *testing.T) {
 		t.Fatalf("flag %#x unexpectedly contains default %#x", flag, ColumnFlagDefault)
 	}
 }
+
+func TestCatalogAttributes(t *testing.T) {
+	for flag, want := range map[ColumnFlag]ColumnAttributes{
+		0: {}, ColumnFlagNotNull: {NotNull: true}, ColumnFlagBasetime: {NotNull: true},
+		ColumnFlagSummarized: {NotNull: true}, ColumnFlagTagName: {PrimaryKey: true, NotNull: true},
+		ColumnFlagPrimaryKey | ColumnFlagAutoIncrement: {PrimaryKey: true, NotNull: true, AutoIncrement: true},
+		ColumnFlagMetaColumn:                           {},
+	} {
+		if got := flag.Attributes(); got != want {
+			t.Errorf("flag %x: got %+v, want %+v", int(flag), got, want)
+		}
+	}
+}

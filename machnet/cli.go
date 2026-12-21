@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/machbase/neo-client/v2/api"
@@ -108,25 +109,27 @@ func sameAppendBindingNames(left, right []string) bool {
 // See the lock hierarchy note above EnvHandle: stmt.mu is only ever nested
 // as StmtHandle.mu -> NativeConn.mu (never the other way around).
 type StmtHandle struct {
-	mu        sync.Mutex
-	conn      *ConnHandle
-	id        uint32
-	closed    bool
-	prepared  bool
-	sql       string
-	stmtType  StmtType
-	rowCount  int64
-	rowID     uint64
-	hasRowID  bool
-	columns   []ColumnMeta
-	paramDesc []ParamDesc
-	rows      [][]any
-	rowPos    int
-	fetchLast bool
-	fetchSize int64
-	bound     map[int]BoundParam
-	app       *AppendState
-	lastErr   StatusError
+	released   atomic.Bool
+	cancelRows bool
+	mu         sync.Mutex
+	conn       *ConnHandle
+	id         uint32
+	closed     bool
+	prepared   bool
+	sql        string
+	stmtType   StmtType
+	rowCount   int64
+	rowID      uint64
+	hasRowID   bool
+	columns    []ColumnMeta
+	paramDesc  []ParamDesc
+	rows       [][]any
+	rowPos     int
+	fetchLast  bool
+	fetchSize  int64
+	bound      map[int]BoundParam
+	app        *AppendState
+	lastErr    StatusError
 }
 
 // Error() returns the last error code and message for the statement handle.
@@ -230,6 +233,28 @@ func (conn *ConnHandle) SupportsDatabaseMetadata() bool {
 	return nc != nil && nc.supportsV403()
 }
 
+// SupportsCatalogAttributes reports whether the connection supports the
+// explicit column attributes, index kinds and TAG mappings introduced in 4.0.5.
+func (conn *ConnHandle) SupportsCatalogAttributes() bool {
+	return conn.supportsVersion(cmiCatalogAttributesVersion)
+}
+
+// SupportsImplicitDDL reports whether the engine commits and resumes the
+// transaction itself when executing a schema statement.
+func (conn *ConnHandle) SupportsImplicitDDL() bool {
+	return conn.supportsVersion((4 << 48) | 5)
+}
+
+func (conn *ConnHandle) supportsVersion(version uint64) bool {
+	if conn == nil {
+		return false
+	}
+	conn.mu.Lock()
+	defer conn.mu.Unlock()
+	return !conn.closed && conn.native != nil && protocolVersion() >= version &&
+		conn.native.serverVersion >= version
+}
+
 func (conn *ConnHandle) ResetIOMetrics() (readBytes uint64, writtenBytes uint64, enabled bool) {
 	if conn == nil {
 		return 0, 0, false
@@ -308,6 +333,7 @@ func (stmt *StmtHandle) Free() error {
 		return nil
 	}
 	stmt.closed = true
+	stmt.released.Store(true)
 	conn := stmt.conn
 	id := stmt.id
 	stmt.mu.Unlock()
@@ -352,6 +378,7 @@ func (stmt *StmtHandle) Prepare(ctx context.Context, query string) error {
 	stmt.rowCount = res.rowCount
 	stmt.rows = nil
 	stmt.rowPos = 0
+	stmt.cancelRows = false
 	stmt.fetchLast = true
 	return nil
 }
@@ -418,6 +445,7 @@ func (stmt *StmtHandle) Execute(ctx context.Context) error {
 	stmt.paramDesc = executedParamDesc(stmt.paramDesc, res)
 	stmt.rows = res.rows
 	stmt.rowPos = 0
+	stmt.cancelRows = false
 	stmt.fetchLast = res.lastResult || len(stmt.columns) == 0
 	if stmt.fetchSize <= 0 {
 		stmt.fetchSize = defaultFetchRows
@@ -465,6 +493,7 @@ func (stmt *StmtHandle) ExecDirect(ctx context.Context, query string) error {
 	stmt.paramDesc = res.paramDesc
 	stmt.rows = res.rows
 	stmt.rowPos = 0
+	stmt.cancelRows = false
 	stmt.fetchLast = res.lastResult || len(stmt.columns) == 0
 	if stmt.fetchSize <= 0 {
 		stmt.fetchSize = defaultFetchRows
@@ -480,6 +509,7 @@ func (stmt *StmtHandle) ExecuteClean() error {
 	defer stmt.mu.Unlock()
 	stmt.rows = nil
 	stmt.rowPos = 0
+	stmt.cancelRows = false
 	stmt.fetchLast = true
 	stmt.rowID = 0
 	stmt.hasRowID = false
@@ -712,6 +742,13 @@ func (stmt *StmtHandle) Fetch(ctx context.Context) ([]any, error) {
 	}
 	stmt.mu.Lock()
 	defer stmt.mu.Unlock()
+	if stmt.cancelRows {
+		stmt.rows = nil
+		stmt.rowPos = 0
+		err := makeServerErr(3027, "The session is canceled.")
+		stmt.lastErr.setErr(err)
+		return nil, err
+	}
 	for {
 		if stmt.rowPos < len(stmt.rows) {
 			ret := stmt.rows[stmt.rowPos]

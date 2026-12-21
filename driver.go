@@ -283,6 +283,12 @@ func (c *Conn) SupportsDatabaseMetadata() bool {
 	return c != nil && c.handle != nil && c.handle.SupportsDatabaseMetadata()
 }
 
+// SupportsCatalogAttributes reports whether the native catalog includes
+// IS_PRIMARY_KEY, IS_NOT_NULL, IS_AUTO_INCREMENT and TAG mappings.
+func (c *Conn) SupportsCatalogAttributes() bool {
+	return c != nil && c.handle.SupportsCatalogAttributes()
+}
+
 func (c *Conn) Error() error {
 	return c.ErrorOf(nil)
 }
@@ -1325,8 +1331,9 @@ func (s *Stmt) bindParams(args ...any) error {
 				return s.ErrorOf(err)
 			}
 			// Preserve datetime strings for the engine, which accepts more formats than RFC3339.
+			// An UNKNOWN parameter is typed by its value; it is not a valid input type.
 			sqlType = api.SqlTypeString
-			if pd.Type != api.SqlTypeDatetime {
+			if pd.Type != api.SqlTypeDatetime && pd.Type != api.SqlTypeUnknown {
 				sqlType = pd.Type
 			}
 			value = val
@@ -1336,8 +1343,9 @@ func (s *Stmt) bindParams(args ...any) error {
 				return s.ErrorOf(err)
 			}
 			// Preserve datetime strings for the engine, which accepts more formats than RFC3339.
+			// An UNKNOWN parameter is typed by its value; it is not a valid input type.
 			sqlType = api.SqlTypeString
-			if pd.Type != api.SqlTypeDatetime {
+			if pd.Type != api.SqlTypeDatetime && pd.Type != api.SqlTypeUnknown {
 				sqlType = pd.Type
 			}
 			if val != nil {

@@ -438,6 +438,9 @@ func encodeAppendColumnValue(col ColumnMeta, value any, serverEndian uint32) ([]
 		var ret [8]byte
 		putUint64ByEndian(ret[:], bits, serverEndian)
 		return ret[:], nil
+	case cmdLocalTimestampType:
+		_, data, err := encodeBoundParam(BoundParam{sqlType: api.SqlTypeLocalTimestamp, value: value})
+		return data, err
 	case cmdDateType:
 		v, err := toDateTimeInt64(value)
 		if err != nil {
@@ -511,30 +514,16 @@ func toAppendBool(value any) (bool, error) {
 	switch x := value.(type) {
 	case bool:
 		return x, nil
-	case int:
-		return x != 0, nil
 	case int8:
-		return x != 0, nil
-	case int16:
-		return x != 0, nil
-	case int32:
-		return x != 0, nil
-	case int64:
-		return x != 0, nil
-	case uint:
-		return x != 0, nil
+		return toAppendBool(int(x))
 	case uint8:
-		return x != 0, nil
-	case uint16:
-		return x != 0, nil
-	case uint32:
-		return x != 0, nil
-	case uint64:
-		return x != 0, nil
-	case float32:
-		return x != 0, nil
-	case float64:
-		return x != 0, nil
+		return toAppendBool(uint(x))
+	case int, int16, int32, int64, uint, uint16, uint32, uint64:
+		n, err := toInt64(x)
+		if err != nil || n < 0 || n > 1 {
+			return false, fmt.Errorf("BOOLEAN requires integer 0 or 1")
+		}
+		return n == 1, nil
 	case string:
 		switch strings.ToLower(strings.TrimSpace(x)) {
 		case "1", "true", "t", "y", "yes":

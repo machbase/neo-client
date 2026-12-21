@@ -177,7 +177,19 @@ func (ap *Appender) appender(ctx context.Context, c *Conn, tableName string, inp
 	if tableType != TableTypeLog && tableType != TableTypeTag && tableType != TableTypeTransaction {
 		return nil, fmt.Errorf("%s '%s' doesn't support append", tableType, tableName)
 	}
-	rows, err := c.query(ctx, "select name, type, length, id, flag from M$SYS_COLUMNS where table_id = ? and database_id = ? order by id", tableId, dbId)
+	const fields = "select name, type, length, id, flag"
+	const source = " from M$SYS_COLUMNS where table_id = ? and database_id = ? order by id"
+	explicit := c.SupportsCatalogAttributes()
+	query := fields
+	if explicit {
+		query += ", is_primary_key, is_not_null, is_auto_increment"
+	}
+	rows, err := c.query(ctx, query+source, tableId, dbId)
+	// Some embedded engines reported 4.0.5 before the catalog was extended.
+	if explicit && err != nil && strings.HasPrefix(err.Error(), "MACHCLI-ERR-2056,") {
+		explicit = false
+		rows, err = c.query(ctx, fields+source, tableId, dbId)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -188,9 +200,23 @@ func (ap *Appender) appender(ctx context.Context, c *Conn, tableName string, inp
 	ap.errCheckCount = 0
 	for rows.next() {
 		col := &Column{}
-		err = rows.Scan(&col.Name, &col.Type, &col.Length, &col.Id, &col.Flag)
-		if err != nil {
+		dest := []any{&col.Name, &col.Type, &col.Length, &col.Id, &col.Flag}
+		var pk, notNull, auto int32
+		if explicit {
+			dest = append(dest, &pk, &notNull, &auto)
+		}
+		if err := rows.Scan(dest...); err != nil {
 			return nil, err
+		}
+		attrs := col.Flag.Attributes()
+		if explicit {
+			attrs = api.ColumnAttributes{PrimaryKey: pk == 1, NotNull: notNull == 1, AutoIncrement: auto == 1}
+		}
+		col.PrimaryKey, col.AutoIncrement = attrs.PrimaryKey, attrs.AutoIncrement
+		col.Nullable = !attrs.NotNull
+		col.Nullability = api.NullabilityNullable
+		if attrs.NotNull {
+			col.Nullability = api.NullabilityNoNulls
 		}
 		if strings.HasPrefix(col.Name, "_") {
 			if tableType != TableTypeLog || col.Name != "_ARRIVAL_TIME" {

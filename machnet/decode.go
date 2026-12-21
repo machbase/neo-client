@@ -175,14 +175,26 @@ func decodeRowInto(ret []any, data []byte, columns []ColumnMeta) error {
 			if off+4 > len(data) {
 				return fmt.Errorf("malformed row variable length")
 			}
-			l := int(binary.BigEndian.Uint32(data[off : off+4]))
+			size := binary.BigEndian.Uint32(data[off : off+4])
 			off += 4
+			if size == ^uint32(0) {
+				switch col.spinerType {
+				case cmdVarcharType, cmdTextType, cmdClobType:
+					ret[i] = ""
+				case cmdBinaryType, cmdBlobType:
+					ret[i] = []byte{}
+				default:
+					return fmt.Errorf("invalid empty marker for column %d", i)
+				}
+				continue
+			}
+			if uint64(size) > uint64(len(data)-off) {
+				return fmt.Errorf("malformed row variable overrun")
+			}
+			l := int(size)
 			if l == 0 {
 				ret[i] = nil
 				continue
-			}
-			if off+l > len(data) {
-				return fmt.Errorf("malformed row variable overrun")
 			}
 			field := data[off : off+l]
 			off += l
@@ -242,6 +254,37 @@ func decodeVariableField(col ColumnMeta, field []byte) (any, error) {
 
 func decodeFixedField(col ColumnMeta, field []byte) any {
 	switch col.spinerType {
+	case cmdDateOnlyType:
+		if len(field) < 4 {
+			return nil
+		}
+		days := int32(binary.BigEndian.Uint32(field))
+		if days == intNull {
+			return nil
+		}
+		return civilEpoch.AddDate(0, 0, int(days)).Format(time.DateOnly)
+	case cmdLocalTimestampType:
+		if len(field) < 12 {
+			return nil
+		}
+		day := binary.BigEndian.Uint32(field)
+		nanos := binary.BigEndian.Uint64(field[4:])
+		if day == 0 || day > 3652059 || nanos >= 86400000000000 {
+			return nil
+		}
+		scale := min(max(col.scale, 0), 9)
+		v := time.Time{}.AddDate(0, 0, int(day)-1).Add(time.Duration(nanos))
+		return v.Format("2006-01-02 15:04:05.000000000")[:19+scale+min(scale, 1)]
+	case cmdTimeOnlyType:
+		if len(field) < 8 {
+			return nil
+		}
+		nanos := int64(binary.BigEndian.Uint64(field))
+		if nanos == longNull {
+			return nil
+		}
+		scale := min(max(col.scale, 0), 9)
+		return civilEpoch.Add(time.Duration(nanos)).Format("15:04:05.000000000")[:8+scale+min(scale, 1)]
 	case cmdBoolType, cmdInt16Type:
 		if len(field) < 2 {
 			return nil
@@ -249,6 +292,9 @@ func decodeFixedField(col ColumnMeta, field []byte) any {
 		v := int16(binary.BigEndian.Uint16(field))
 		if v == shortNull {
 			return nil
+		}
+		if col.spinerType == cmdBoolType {
+			return v != 0
 		}
 		return v
 	case cmdUInt16Type:
