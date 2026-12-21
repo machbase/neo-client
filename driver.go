@@ -1331,8 +1331,9 @@ func (s *Stmt) bindParams(args ...any) error {
 				return s.ErrorOf(err)
 			}
 			// Preserve datetime strings for the engine, which accepts more formats than RFC3339.
+			// An UNKNOWN parameter is typed by its value; it is not a valid input type.
 			sqlType = api.SqlTypeString
-			if pd.Type != api.SqlTypeDatetime {
+			if pd.Type != api.SqlTypeDatetime && pd.Type != api.SqlTypeUnknown {
 				sqlType = pd.Type
 			}
 			value = val
@@ -1342,8 +1343,9 @@ func (s *Stmt) bindParams(args ...any) error {
 				return s.ErrorOf(err)
 			}
 			// Preserve datetime strings for the engine, which accepts more formats than RFC3339.
+			// An UNKNOWN parameter is typed by its value; it is not a valid input type.
 			sqlType = api.SqlTypeString
-			if pd.Type != api.SqlTypeDatetime {
+			if pd.Type != api.SqlTypeDatetime && pd.Type != api.SqlTypeUnknown {
 				sqlType = pd.Type
 			}
 			if val != nil {
