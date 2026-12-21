@@ -1257,6 +1257,12 @@ func (s *Stmt) bindParams(args ...any) error {
 			} else {
 				return fmt.Errorf("bind unknown type at column %d %T, expect: %s(%d)", idx, val, pd.Type.String(), pd.Type)
 			}
+		case bool:
+			sqlType = api.SqlTypeBoolean
+			value = val
+		case *bool:
+			sqlType = api.SqlTypeBoolean
+			value = *val
 		case int16:
 			sqlType = api.SqlTypeInt16
 			value = val
@@ -1751,6 +1757,10 @@ func (r *Rows) ColumnTypeScanType(index int) reflect.Type {
 		return reflect.TypeOf(float64(0))
 	case api.ColumnTypeDatetime:
 		return reflect.TypeOf(time.Time{})
+	case api.ColumnTypeBool:
+		return reflect.TypeOf(false)
+	case api.ColumnTypeDate, api.ColumnTypeTime, api.ColumnTypeLocalTimestamp:
+		return reflect.TypeOf("")
 	case api.ColumnTypeDecimal:
 		return reflect.TypeOf("")
 	case api.ColumnTypeVector:

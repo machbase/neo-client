@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/machbase/neo-client/v2/api"
 )
@@ -439,8 +440,34 @@ func encodeAppendColumnValue(col ColumnMeta, value any, serverEndian uint32) ([]
 		putUint64ByEndian(ret[:], bits, serverEndian)
 		return ret[:], nil
 	case cmdLocalTimestampType:
+		if t, ok := asTime(value); ok {
+			value = t.Format("2006-01-02 15:04:05.999999999")
+		}
 		_, data, err := encodeBoundParam(BoundParam{sqlType: api.SqlTypeLocalTimestamp, value: value})
 		return data, err
+	case cmdDateOnlyType:
+		if t, ok := asTime(value); ok {
+			value = t.Format(time.DateOnly)
+		}
+		_, data, err := encodeBoundParam(BoundParam{sqlType: api.SqlTypeDate, value: value})
+		if err != nil {
+			return nil, err
+		}
+		// Bind payloads are big-endian; append fields use the server byte order.
+		var ret [4]byte
+		putUint32ByEndian(ret[:], binary.BigEndian.Uint32(data), serverEndian)
+		return ret[:], nil
+	case cmdTimeOnlyType:
+		if t, ok := asTime(value); ok {
+			value = t.Format("15:04:05.999999999")
+		}
+		_, data, err := encodeBoundParam(BoundParam{sqlType: api.SqlTypeTime, value: value})
+		if err != nil {
+			return nil, err
+		}
+		var ret [8]byte
+		putUint64ByEndian(ret[:], binary.BigEndian.Uint64(data), serverEndian)
+		return ret[:], nil
 	case cmdDateType:
 		v, err := toDateTimeInt64(value)
 		if err != nil {
@@ -536,4 +563,17 @@ func toAppendBool(value any) (bool, error) {
 	default:
 		return false, fmt.Errorf("unsupported boolean type %T", value)
 	}
+}
+
+// asTime returns the civil fields of a time value as seen in its own location.
+func asTime(value any) (time.Time, bool) {
+	switch v := value.(type) {
+	case time.Time:
+		return v, true
+	case *time.Time:
+		if v != nil {
+			return *v, true
+		}
+	}
+	return time.Time{}, false
 }

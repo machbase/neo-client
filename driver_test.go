@@ -112,8 +112,15 @@ func TestCheckNamedValue(t *testing.T) {
 	if param, ok := converted[0].(driver.NamedValue); !ok || param.Name != "foo" || param.Value != 1 {
 		t.Fatalf("unexpected named conversion: %#v", converted[0])
 	}
-	if err := checkNamedValue(&driver.NamedValue{Ordinal: 1, Value: true}); err == nil {
-		t.Fatalf("expected unsupported bool error")
+	b := false
+	for _, tc := range []struct{ input, want any }{{true, true}, {&b, false}, {(*bool)(nil), nil}} {
+		nv := driver.NamedValue{Ordinal: 1, Value: tc.input}
+		if err := checkNamedValue(&nv); err != nil || nv.Value != tc.want {
+			t.Fatalf("checkNamedValue(%v): got %v (%T), %v; want %v", tc.input, nv.Value, nv.Value, err, tc.want)
+		}
+	}
+	if v, err := toDriverValue(true); err != nil || v != true {
+		t.Fatalf("toDriverValue(bool) = %v, %v", v, err)
 	}
 }
 

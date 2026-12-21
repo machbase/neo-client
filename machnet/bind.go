@@ -212,6 +212,10 @@ func encodeBoundParam(p BoundParam) (int, []byte, error) {
 		return cmdType, binary.BigEndian.AppendUint32(nil, uint32(days)), nil
 	case api.SqlTypeLocalTimestamp:
 		text := fmt.Sprint(p.value)
+		if len(text) == len(time.DateOnly) {
+			// Like PostgreSQL, a date-only value means midnight of that day.
+			text += " 00:00:00"
+		}
 		if len(text) < 19 || len(text) > 29 || text[13] != ':' || text[16] != ':' || strings.Contains(text, ",") || (text[10] != 'T' && text[10] != ' ') {
 			return 0, nil, fmt.Errorf("invalid TIMESTAMP WITHOUT TIME ZONE value")
 		}

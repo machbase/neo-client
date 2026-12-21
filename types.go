@@ -99,6 +99,14 @@ func (col *Column) Width() int {
 		return 45
 	case api.ColumnTypeDatetime:
 		return 31
+	case api.ColumnTypeBool:
+		return 5
+	case api.ColumnTypeDate:
+		return 10
+	case api.ColumnTypeTime:
+		return 18
+	case api.ColumnTypeLocalTimestamp:
+		return 29
 	}
 	return col.Length
 }

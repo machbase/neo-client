@@ -130,3 +130,22 @@ func TestNewColumnWithTypeRecognizesDecimalAndArrayTypes(t *testing.T) {
 		})
 	}
 }
+
+func TestColumnWidthCivilAndBoolean(t *testing.T) {
+	tests := []struct {
+		typ    api.ColumnType
+		length int
+		want   int
+	}{
+		{api.ColumnTypeBool, 2, 5},
+		{api.ColumnTypeDate, 4, 10},
+		{api.ColumnTypeTime, 8, 18},
+		{api.ColumnTypeLocalTimestamp, 12, 29},
+	}
+	for _, tt := range tests {
+		col := &Column{Type: tt.typ, Length: tt.length}
+		if got := col.Width(); got != tt.want {
+			t.Errorf("%s width = %d, want %d", tt.typ, got, tt.want)
+		}
+	}
+}

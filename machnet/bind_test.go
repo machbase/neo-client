@@ -3,6 +3,7 @@ package machnet
 import (
 	"bytes"
 	"testing"
+	"time"
 
 	"github.com/machbase/neo-client/v2/api"
 )
@@ -88,9 +89,49 @@ func TestLocalTimestampAppend(t *testing.T) {
 			t.Fatalf("data=%x err=%v", data, err)
 		}
 	}
+	// time.Time values keep the wall clock of their own location.
+	at := time.Date(1, 1, 1, 0, 0, 0, 1, time.FixedZone("x", 9*3600))
+	for _, v := range []any{at, &at} {
+		data, err := encodeAppendColumnValue(col, v, 0)
+		if err != nil || !bytes.Equal(data, []byte{0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1}) {
+			t.Fatalf("%v: data=%x err=%v", v, data, err)
+		}
+	}
 	for _, bad := range []string{"0000-01-01 00:00:00", "2001-02-29 00:00:00", "2024-01-01 00:00:00Z", "2024-01-01 00:00:00+09:00", "2024-01-01 00:00:00.1234567890"} {
 		if _, err := encodeAppendColumnValue(col, bad, 0); err == nil {
 			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
+func TestCivilAppend(t *testing.T) {
+	date := ColumnMeta{spinerType: cmdDateOnlyType}
+	tm := ColumnMeta{spinerType: cmdTimeOnlyType, scale: 9}
+	at := time.Date(2000, 1, 2, 0, 0, 0, 1, time.FixedZone("x", 9*3600))
+	for _, tc := range []struct {
+		col    ColumnMeta
+		value  any
+		endian uint32
+		want   []byte
+	}{
+		{date, "2000-01-02", 0, []byte{1, 0, 0, 0}},
+		{date, "2000-01-02", 1, []byte{0, 0, 0, 1}},
+		{date, at, 1, []byte{0, 0, 0, 1}},
+		{tm, "00:00:00.000000001", 0, []byte{1, 0, 0, 0, 0, 0, 0, 0}},
+		{tm, "00:00:00.000000001", 1, []byte{0, 0, 0, 0, 0, 0, 0, 1}},
+		{tm, &at, 1, []byte{0, 0, 0, 0, 0, 0, 0, 1}},
+	} {
+		data, err := encodeAppendColumnValue(tc.col, tc.value, tc.endian)
+		if err != nil || !bytes.Equal(data, tc.want) {
+			t.Errorf("%d %v endian=%d: data=%x err=%v", tc.col.spinerType, tc.value, tc.endian, data, err)
+		}
+	}
+	for _, bad := range []struct {
+		col   ColumnMeta
+		value any
+	}{{date, "2024-02-30"}, {date, "2024-01-01 00:00:00"}, {tm, "24:00:00"}, {tm, 1}} {
+		if _, err := encodeAppendColumnValue(bad.col, bad.value, 0); err == nil {
+			t.Errorf("accepted %d %v", bad.col.spinerType, bad.value)
 		}
 	}
 }
@@ -100,5 +141,21 @@ func TestLegacyLocalTimestamp(t *testing.T) {
 	data, err := encodeParamsVersion([]BoundParam{{sqlType: api.SqlTypeLocalTimestamp, value: text}}, true, false)
 	if err != nil || len(data) < 16 || data[7] != cmdVarcharType || !bytes.HasPrefix(data[16:], []byte(text)) {
 		t.Fatalf("legacy bind=%x err=%v", data, err)
+	}
+}
+
+func TestLocalTimestampDateOnly(t *testing.T) {
+	_, want, err := encodeBoundParam(BoundParam{sqlType: api.SqlTypeLocalTimestamp, value: "2024-02-29 00:00:00"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, got, err := encodeBoundParam(BoundParam{sqlType: api.SqlTypeLocalTimestamp, value: "2024-02-29"})
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("date-only bind=%x err=%v, want %x", got, err, want)
+	}
+	for _, bad := range []string{"2024-02-30", "2024-2-29", "20240229"} {
+		if _, _, err := encodeBoundParam(BoundParam{sqlType: api.SqlTypeLocalTimestamp, value: bad}); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
 	}
 }

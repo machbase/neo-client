@@ -84,7 +84,12 @@ func normalizeNamedValue(value any) (any, error) {
 		}
 		return *v, nil
 	case bool:
-		return nil, fmt.Errorf("machbase does not support bool parameter type")
+		return v, nil
+	case *bool:
+		if v == nil {
+			return nil, nil
+		}
+		return *v, nil
 	case uint:
 		return normalizeNamedValue(uint64(v))
 	case uint8:
@@ -233,6 +238,8 @@ func toDriverValue(value any) (driver.Value, error) {
 	switch v := value.(type) {
 	case nil:
 		return nil, nil
+	case bool:
+		return v, nil
 	case *bool:
 		if v == nil {
 			return nil, nil
