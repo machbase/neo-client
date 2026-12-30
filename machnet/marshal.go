@@ -36,6 +36,14 @@ func (w *MarshalWriter) addBinary(id uint32, value []byte) {
 	w.addVariable(id, cmiBinaryType, value)
 }
 
+func (w *MarshalWriter) addUInt8(id uint32, value byte) {
+	var unit [marshalHeaderSize]byte
+	binary.LittleEndian.PutUint32(unit[0:4], id)
+	binary.LittleEndian.PutUint32(unit[4:8], cmiUCharType)
+	unit[8] = value
+	w.enqueue(unit[:])
+}
+
 func (w *MarshalWriter) addUInt32(id uint32, value uint32) {
 	var unit [marshalHeaderSize]byte
 	binary.LittleEndian.PutUint32(unit[0:4], id)
@@ -144,7 +152,12 @@ func (r *MarshalReader) next() (MarshalUnit, bool, error) {
 	unitOff := r.off + marshalHeaderSize
 	switch typ {
 	case cmiStringType, cmiBinaryType, cmiDateType, cmiTNumType, cmiNumType, cmiRowsType:
-		length := int(binary.LittleEndian.Uint64(r.buf[r.off+8 : r.off+16]))
+		// Check the wire size before converting it to int or aligning it.
+		size := binary.LittleEndian.Uint64(r.buf[r.off+8 : r.off+16])
+		if size > uint64(len(r.buf)-unitOff) {
+			return MarshalUnit{}, false, fmt.Errorf("marshal length %d exceeds available payload", size)
+		}
+		length := int(size)
 		padded := align8(length)
 		end := unitOff + padded
 		if end > len(r.buf) {

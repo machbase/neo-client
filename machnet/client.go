@@ -19,6 +19,10 @@ import (
 
 type NativeConn struct {
 	cancel cancelState
+	// Each open APPEND holds a shared lock until CLOSE or FREE. Its delayed
+	// DATA acknowledgements can outlive a single request protected by mu.
+	// Stage holds the exclusive lock. Neither path waits for this lock.
+	stageOrAppend sync.RWMutex
 	// mu guards socket I/O (sendPackets/sendPacketsNoResponse/sendPacketsOptional
 	// and the append* helpers). See the lock hierarchy note above EnvHandle in
 	// cli.go: mu is only ever nested as StmtHandle.mu -> NativeConn.mu, never
@@ -43,6 +47,7 @@ type NativeConn struct {
 	sessionID     uint64
 	serverEndian  uint32
 	serverVersion uint64
+	stageEnabled  bool
 	// closed is atomic so ConnHandle.IsOpen can observe it without taking mu,
 	// which sendPackets holds for the whole request/response round trip.
 	closed atomic.Bool
@@ -510,6 +515,9 @@ func (c *NativeConn) connectProtocol() error {
 
 	w := newMarshalWriter(cmiConnectProtocol, 0, 0)
 	w.addUInt64(cmiCVersionID, protocolVersion())
+	if protocolVersion() >= cmiStageVersion {
+		w.addUInt32(cmiCStageTransferID, 1)
+	}
 	w.addString(cmiCClientID, "CLI")
 	w.addString(cmiCDatabaseID, "data")
 	w.addString(cmiCUserID, c.user)
@@ -565,6 +573,9 @@ func (c *NativeConn) connectProtocol() error {
 		}
 		w2 := newMarshalWriter(cmiConnectProtocol, 0, 0)
 		w2.addUInt64(cmiCVersionID, protocolVersion())
+		if protocolVersion() >= cmiStageVersion {
+			w2.addUInt32(cmiCStageTransferID, 1)
+		}
 		w2.addString(cmiCClientID, "CLI")
 		w2.addString(cmiCDatabaseID, "data")
 		w2.addString(cmiCUserID, c.user)
@@ -616,7 +627,11 @@ func (c *NativeConn) connectProtocol() error {
 			c.serverEndian = 0
 		}
 	}
-	return c.negotiateCancel(units)
+	if err := c.negotiateCancel(units); err != nil {
+		return err
+	}
+	c.negotiateStage(units)
+	return nil
 }
 
 func (c *NativeConn) supportsV403() bool {
@@ -1068,7 +1083,9 @@ func parseAppendCloseResponse(body []byte) (int64, int64, error) {
 	return success, fail, nil
 }
 
-func (c *NativeConn) appendClose(stmtID uint32) (int64, int64, error) {
+// A successful CLOSE releases the statement's APPEND state even when a
+// delayed DATA error must be reported to the caller.
+func (c *NativeConn) appendClose(stmtID uint32) (success, fail int64, closed bool, err error) {
 	w := newMarshalWriter(cmiAppendCloseProtocol, stmtID, 0)
 	w.addUInt64(cmiPIDID, uint64(stmtID))
 	packets := w.finalize()
@@ -1076,7 +1093,7 @@ func (c *NativeConn) appendClose(stmtID uint32) (int64, int64, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed.Load() {
-		return 0, 0, errors.New("connection closed")
+		return 0, 0, false, errors.New("connection closed")
 	}
 
 	if c.queryTimeout > 0 {
@@ -1085,11 +1102,11 @@ func (c *NativeConn) appendClose(stmtID uint32) (int64, int64, error) {
 	}
 	for _, p := range packets {
 		if err := writePacket(c.bw, p); err != nil {
-			return 0, 0, c.retireOnTimeout(err)
+			return 0, 0, false, c.retireOnTimeout(err)
 		}
 	}
 	if err := c.bw.Flush(); err != nil {
-		return 0, 0, c.retireOnTimeout(err)
+		return 0, 0, false, c.retireOnTimeout(err)
 	}
 
 	var dataErr error
@@ -1103,7 +1120,7 @@ func (c *NativeConn) appendClose(stmtID uint32) (int64, int64, error) {
 		}
 
 		if err != nil {
-			return 0, 0, c.retireOnTimeout(err)
+			return 0, 0, false, c.retireOnTimeout(err)
 		}
 		switch c.packet.protocol {
 		case cmiAppendDataProtocol:
@@ -1113,14 +1130,14 @@ func (c *NativeConn) appendClose(stmtID uint32) (int64, int64, error) {
 				dataErr = parseAppendDataResponse(c.packet.body)
 			}
 		case cmiAppendCloseProtocol:
-			ok, fail, err := parseAppendCloseResponse(c.packet.body)
-			if err == nil {
-				err = dataErr
+			success, fail, err := parseAppendCloseResponse(c.packet.body)
+			if err != nil {
+				return 0, 0, false, err
 			}
-			return ok, fail, err
+			return success, fail, true, dataErr
 		default:
 			c.markBrokenLocked()
-			return 0, 0, fmt.Errorf("unexpected protocol %d expected %d", c.packet.protocol, cmiAppendCloseProtocol)
+			return 0, 0, false, fmt.Errorf("unexpected protocol %d expected %d", c.packet.protocol, cmiAppendCloseProtocol)
 		}
 	}
 }
