@@ -465,6 +465,8 @@ func formatResultMessage(err error, stmtType machnet.StmtType, rowCount int64) s
 		return "table tag index frozen."
 	case machnet.QPP_STMT_TYPE_TABLE_UNFREEZE_TAG_INDEX:
 		return "table tag index unfrozen."
+	case machnet.QPP_STMT_TYPE_STAGE_DDL:
+		return "stage DDL executed."
 	}
 
 	verb := ""

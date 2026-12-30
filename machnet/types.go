@@ -209,6 +209,7 @@ func (typ StmtType) IsInsertSelect() bool { return typ == 519 }
 func (typ StmtType) IsUpdate() bool       { return typ == 520 }
 func (typ StmtType) IsExecRollup() bool   { return typ >= 522 && typ <= 524 }
 
+// origin: qpcParseTree.h
 const (
 	QPP_STMT_TYPE_CREATE_TABLESPACE StmtType = iota + 1
 	QPP_STMT_TYPE_DROP_TABLESPACE
@@ -239,6 +240,7 @@ const (
 	QPP_STMT_TYPE_ALTER_INDEX
 	QPP_STMT_TYPE_CREATE_VIEW
 	QPP_STMT_TYPE_DROP_VIEW
+	QPP_STMT_TYPE_STAGE_DDL
 )
 
 const (
@@ -282,33 +284,43 @@ const (
 )
 
 const (
-	QPP_STMT_TYPE_CREATE_DATABASE StmtType = iota + 279
-	QPP_STMT_TYPE_DROP_DATABASE
-	QPP_STMT_TYPE_ALTER_DATABASE
+	QPP_STMT_TYPE_CREATE_DATABASE StmtType = iota + 279 // 279
+	QPP_STMT_TYPE_DROP_DATABASE                         // 280
+	QPP_STMT_TYPE_ALTER_DATABASE                        // 281
+	QPP_STMT_TYPE_WAIT_INDEX                            // 282 - Build-wait for dedicating to read-only
 )
 
 const (
-	QPP_STMT_TYPE_CREATE_CQL StmtType = iota + 490
-	QPP_STMT_TYPE_DROP_CQL
-	QPP_STMT_TYPE_START_CQL
-	QPP_STMT_TYPE_STOP_CQL
-	QPP_STMT_TYPE_SEEK_CQL
-	QPP_STMT_TYPE_SUBSCRIBE_CQL
-	QPP_STMT_TYPE_RUN_CQL
+	QPP_STMT_TYPE_BEGIN StmtType = 489
+)
+
+const (
+	QPP_STMT_TYPE_CREATE_CQL            StmtType = iota + 490 // 490 - reserved for removed CQL statements.
+	QPP_STMT_TYPE_DROP_CQL                                    // 491 - reserved for removed CQL statements.
+	QPP_STMT_TYPE_START_CQL                                   // 492 - reserved for removed CQL statements.
+	QPP_STMT_TYPE_STOP_CQL                                    // 493 - reserved for removed CQL statements.
+	QPP_STMT_TYPE_SEEK_CQL                                    // 494 - reserved for removed CQL statements.
+	QPP_STMT_TYPE_SUBSCRIBE_CQL                               // 495 - reserved for removed CQL statements.
+	QPP_STMT_TYPE_RUN_CQL                                     // 496 - reserved for removed CQL statements.
+	QPP_STMT_TYPE_SAVEPOINT                                   // 497
+	QPP_STMT_TYPE_ROLLBACK_TO_SAVEPOINT                       // 498
+	QPP_STMT_TYPE_RELEASE_SAVEPOINT                           // 499
 )
 
 const (
 	// DML
-	QPP_STMT_TYPE_SELECT StmtType = iota + 512
-	QPP_STMT_TYPE_INSERT
-	QPP_STMT_TYPE_DELETE
-	QPP_STMT_TYPE_DELETE_WHERE
-	QPP_STMT_TYPE_DELETE_ROLLUP
-	QPP_STMT_TYPE_DELETE_WHERE_ROLLUP
-	QPP_STMT_TYPE_PARTIAL_DELETE_ROLLUP
-	QPP_STMT_TYPE_INSERT_SELECT
-	QPP_STMT_TYPE_UPDATE
-	QPP_STMT_TYPE_DESC
+	QPP_STMT_TYPE_SELECT                StmtType = iota + 512 // 512
+	QPP_STMT_TYPE_INSERT                                      // 513
+	QPP_STMT_TYPE_DELETE                                      // 514
+	QPP_STMT_TYPE_DELETE_WHERE                                // 515
+	QPP_STMT_TYPE_DELETE_ROLLUP                               // 516
+	QPP_STMT_TYPE_DELETE_WHERE_ROLLUP                         // 517
+	QPP_STMT_TYPE_PARTIAL_DELETE_ROLLUP                       // 518
+	QPP_STMT_TYPE_INSERT_SELECT                               // 519
+	QPP_STMT_TYPE_UPDATE                                      // 520
+	QPP_STMT_TYPE_DESC                                        // 521
+	QPP_STMT_TYPE_COPY_TO_FILE          StmtType = 522        // 522
+	QPP_STMT_TYPE_STAGE_QUERY           StmtType = 523        // 523
 )
 const (
 	// load
@@ -317,29 +329,28 @@ const (
 
 const (
 	// ROLLUP
-	QPP_STMT_TYPE_START_ALL_ROLLUP StmtType = iota + 1000
-	QPP_STMT_TYPE_STOP_ALL_ROLLUP
-	QPP_STMT_TYPE_COLLECT_ALL_ROLLUP
-	QPP_STMT_TYPE_SET_ROLLUP_WAKEUP
-	QPP_STMT_TYPE_WAKEUP_ROLLUP
+	QPP_STMT_TYPE_START_ALL_ROLLUP   StmtType = iota + 1000 // 1000
+	QPP_STMT_TYPE_STOP_ALL_ROLLUP                           // 1001
+	QPP_STMT_TYPE_COLLECT_ALL_ROLLUP                        // 1002
+	QPP_STMT_TYPE_SET_ROLLUP_WAKEUP                         // 1003
+	QPP_STMT_TYPE_WAKEUP_ROLLUP                             // 1004
 )
 
 const (
 	// snapshot
-
-	QPP_STMT_TYPE_ALTER_SYSTEM_SNAPSHOT StmtType = iota + 1100
-	QPP_STMT_TYPE_ALTER_SYSTEM_RECOVER
-	QPP_STMT_TYPE_ALTER_SYSTEM_ID
+	QPP_STMT_TYPE_ALTER_SYSTEM_SNAPSHOT StmtType = iota + 1100 // 1100
+	QPP_STMT_TYPE_ALTER_SYSTEM_RECOVER                         // 1101
+	QPP_STMT_TYPE_ALTER_SYSTEM_ID                              // 1102
 )
 
 const (
 	// procedure
-	QPP_STMT_TYPE_EXECUTE_PROCEDURE StmtType = iota + 1200
-	QPP_STMT_TYPE_ROLLUP_REBUILD
+	QPP_STMT_TYPE_EXECUTE_PROCEDURE StmtType = iota + 1200 // 1200
+	QPP_STMT_TYPE_ROLLUP_REBUILD                           // 1201
 )
 
 const (
-	QPC_STMT_TYPE_APPEND StmtType = iota + 2000
+	QPC_STMT_TYPE_APPEND StmtType = iota + 2000 // 2000
 )
 
 type ParamDesc struct {
