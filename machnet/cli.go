@@ -334,6 +334,11 @@ func (stmt *StmtHandle) Free() error {
 	}
 	stmt.closed = true
 	stmt.released.Store(true)
+	if stmt.app != nil {
+		// Keep Stage out until FREE has consumed the server response.
+		defer stmt.conn.native.stageOrAppend.RUnlock()
+		stmt.app = nil
+	}
 	conn := stmt.conn
 	id := stmt.id
 	stmt.mu.Unlock()
@@ -797,10 +802,20 @@ func (stmt *StmtHandle) AppendOpenColumns(tableName string, columns []string, er
 		stmt.lastErr.setErr(err)
 		return err
 	}
-	res, err := stmt.conn.native.appendOpen(stmt.id, tableName, columns, errCheckCount)
+	// One shared lock per open statement, including buffered rows between
+	// network calls. A reader callback must not block behind its own Stage.
+	native := stmt.conn.native
+	if stmt.app == nil && !native.stageOrAppend.TryRLock() {
+		stmt.lastErr.setErr(ErrStageBusy)
+		return ErrStageBusy
+	}
+	res, err := native.appendOpen(stmt.id, tableName, columns, errCheckCount)
 	stmt.lastErr.setErr(err)
 	stmt.conn.lastErr.setErr(err)
 	if err != nil {
+		if stmt.app == nil {
+			native.stageOrAppend.RUnlock()
+		}
 		return err
 	}
 
@@ -957,10 +972,10 @@ func (stmt *StmtHandle) AppendClose() (int64, int64, error) {
 		return localSuccess, stmt.app.failCnt, err
 	}
 
-	success, fail, err := stmt.conn.native.appendClose(stmt.id)
+	success, fail, closed, err := stmt.conn.native.appendClose(stmt.id)
 	stmt.lastErr.setErr(err)
 	stmt.conn.lastErr.setErr(err)
-	if err != nil {
+	if !closed {
 		localSuccess := stmt.app.sentCount - stmt.app.failCnt
 		if localSuccess < 0 {
 			localSuccess = 0
@@ -970,7 +985,8 @@ func (stmt *StmtHandle) AppendClose() (int64, int64, error) {
 	stmt.app.successCnt = success
 	stmt.app.failCnt = fail
 	stmt.app = nil
-	return success, fail, nil
+	stmt.conn.native.stageOrAppend.RUnlock()
+	return success, fail, err
 }
 
 func (stmt *StmtHandle) AppendFlush() error {

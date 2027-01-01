@@ -212,6 +212,64 @@ err = client.TxConn(ctx, conn, func(tx *sql.Tx) error {
 
 The error returned by the closure is returned as-is, so `errors.Is` / `errors.As` keep working; returning a sentinel error is the idiomatic way to force a rollback. Transaction options (isolation level, read-only) are not supported by machbase and are rejected by the driver. See [transaction.go](_example/transaction.go) for a complete runnable example and [docs/transaction-helper.md](docs/transaction-helper.md) for details.
 
+### Transfer Stage files
+
+Machbase Standard servers with CMI 4.0.5 and negotiated Stage transfers
+support file and stream APIs on an authenticated `*sql.Conn`. The SDK reads
+local paths on the client. The server resolves Stage names and owns any
+remote storage credentials. Only machsql interprets the `PUT` and `GET`
+commands. Use these Go functions directly.
+
+```go
+import client "github.com/machbase/neo-client/v2"
+
+// db is an open *sql.DB. Keep a single physical connection for the transfer.
+conn, err := db.Conn(ctx)
+if err != nil {
+    return err
+}
+defer conn.Close()
+
+uploaded, err := client.PutFile(ctx, conn, "./sensor.bin", "@~/sensor.bin")
+if err != nil {
+    return err
+}
+downloaded, err := client.GetFile(ctx, conn, "@~/sensor.bin", "./copy.bin")
+if err != nil {
+    return err
+}
+fmt.Println(uploaded, downloaded) // int64 byte counts
+
+// input is an io.Reader and output is an io.Writer owned by the caller.
+if _, err := client.PutStream(ctx, conn, input, "@SYS.SHARED/stream.bin"); err != nil {
+    return err
+}
+_, err = client.GetStream(ctx, conn, "@SYS.SHARED/stream.bin", output)
+return err
+```
+
+- Supply one complete filename at both ends. Empty files and binary data are
+  preserved. No compression, directory creation or overwriting is performed.
+  Use existing parent directories. `GetFile` uses a temporary file in the
+  destination directory and requires hard-link support for atomic publication.
+- Use `@~/file` for personal files and `@NAME/file` or `@OWNER.NAME/file`
+  for named stages. PUT requires WRITE and a writable Stage. GET requires READ.
+  Internal, local/NAS and S3-compatible stages support both directions.
+  HTTP(S), FTP(S) and TFTP stages support GET only. A SQL rollback does not
+  undo an upload.
+- Each call occupies its connection. A second transfer on the same `*sql.Conn`
+  returns `client.ErrStageBusy`. The native `machnet` API also rejects transfers
+  until all APPEND statements on that connection have been closed or freed.
+  Do not run SQL on that connection inside a stream callback. Streams stay
+  open and partial output can remain on failure.
+  Cancellation interrupts network I/O. A caller-provided stream must arrange
+  to unblock its own local Read or Write.
+- Use `errors.Is(err, client.ErrStageNotSupported)` to detect an incompatible
+  server. After `client.ErrStageCompletionUnknown`, check the Stage before
+  deciding whether to retry. The client never replays a transfer.
+
+See [stage.go](_example/stage.go) for file, stdin and stdout examples.
+
 ### Append Rows with Appender API
 
 For high-throughput time-series ingestion, use the appender API instead of row-by-row `INSERT`. The appender buffers records on the client and streams them to the server over a dedicated channel, which is orders of magnitude faster than individual INSERT statements for bulk loads.
@@ -513,6 +571,25 @@ Run the struct-tag scan and named parameter example:
 
 ```sh
 go run ./_example/scanbytag.go -s 127.0.0.1:5656 -u sys -p manager
+```
+
+For Stage transfers set `MACHBASE_HOST`, `MACHBASE_PORT`, `MACHBASE_USER`
+and `MACHBASE_PASSWORD` in the environment. Use fresh output filenames.
+
+```sh
+go run ./_example/stage.go put ./sensor.bin '@~/sensor.bin'
+go run ./_example/stage.go get '@~/sensor.bin' ./copy.bin
+go run ./_example/stage.go put-stream - '@~/stream.bin' < ./sensor.bin
+go run ./_example/stage.go get-stream '@~/stream.bin' - > ./stream-copy.bin
+```
+
+The optional live test uses the same environment and removes its personal
+Stage files. Set `MACHNET_STAGE_LIVE=append` to also verify that the same
+connection can resume transfers after APPEND. This mode creates and drops
+one LOG table. Set `MACHNET_STAGE_LIVE=legacy` to check legacy server behavior.
+
+```sh
+MACHNET_STAGE_LIVE=1 go test -count=1 -run '^TestStageLive$' .
 ```
 
 ## Common DSN Options
